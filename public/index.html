@@ -1,22 +1,30 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#111827">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#111827" />
     <title>Quotarr</title>
-    <link rel="icon" type="image/png" href="/quotarr.png">
-    <link rel="stylesheet" href="/styles.css?v=20261128-seerr-polling-placement">
+    <link rel="icon" type="image/png" href="/quotarr.png" />
+    <link rel="stylesheet" href="/styles.css?v=20261128-seerr-polling-placement" />
     <script src="/app.js?v=20261128-seerr-polling-setting" defer></script>
   </head>
   <body>
     <div class="app-shell">
       <header class="topbar">
         <a class="brand" href="/" aria-label="Quotarr home">
-          <img class="brand-logo" src="/quotarr.png" alt="">
+          <img class="brand-logo" src="/quotarr.png" alt="" />
           <span>Quotarr</span>
         </a>
-        <button id="mobile-menu-toggle" class="mobile-menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="header-menu" hidden>
+        <button
+          id="mobile-menu-toggle"
+          class="mobile-menu-toggle"
+          type="button"
+          aria-label="Open menu"
+          aria-expanded="false"
+          aria-controls="header-menu"
+          hidden
+        >
           <span class="hamburger-icon" aria-hidden="true"></span>
         </button>
         <div id="header-menu" class="header-menu">
@@ -45,11 +53,28 @@
             <p class="subheading">Use the same Jellyfin account you use to sign in to Seerr.</p>
             <div id="login-notice" class="notice" role="status" hidden></div>
             <label for="login-username">Jellyfin username</label>
-            <input id="login-username" name="username" autocomplete="username" required maxlength="255">
+            <input
+              id="login-username"
+              name="username"
+              autocomplete="username"
+              required
+              maxlength="255"
+            />
             <label for="login-password">Password</label>
-            <input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="2048">
-            <button id="login-button" class="button button-primary button-wide" type="submit">Sign in</button>
-            <p class="login-footnote">Authentication is verified by Seerr. Passwords are not stored by Quotarr.</p>
+            <input
+              id="login-password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              required
+              maxlength="2048"
+            />
+            <button id="login-button" class="button button-primary button-wide" type="submit">
+              Sign in
+            </button>
+            <p class="login-footnote">
+              Authentication is verified by Seerr. Passwords are not stored by Quotarr.
+            </p>
           </form>
         </section>
 
@@ -77,103 +102,194 @@
             <div>
               <p class="eyebrow">CONNECTIONS & PROFILES</p>
               <h1>Settings</h1>
-              <p class="subheading">Connect your services and set a storage allowance for each profile.</p>
+              <p class="subheading">
+                Connect your services and set a storage allowance for each profile.
+              </p>
             </div>
           </div>
           <div id="settings-notice" class="notice" role="status" hidden></div>
           <div class="settings-tabs" role="tablist" aria-label="Settings sections">
-            <button class="settings-tab active" data-settings-section="connections" type="button">Connections & caps</button>
-            <button class="settings-tab" data-settings-section="notifications" type="button">Notifications</button>
-            <button class="settings-tab" data-settings-section="reassign" type="button">Reassign media</button>
-            <button class="settings-tab" data-settings-section="delete" type="button">Delete media</button>
-            <button class="settings-tab" data-settings-section="updates" type="button">Updates</button>
+            <button class="settings-tab active" data-settings-section="connections" type="button">
+              Connections & caps
+            </button>
+            <button class="settings-tab" data-settings-section="notifications" type="button">
+              Notifications
+            </button>
+            <button class="settings-tab" data-settings-section="reassign" type="button">
+              Reassign media
+            </button>
+            <button class="settings-tab" data-settings-section="delete" type="button">
+              Delete media
+            </button>
+            <button class="settings-tab" data-settings-section="updates" type="button">
+              Updates
+            </button>
           </div>
           <section id="settings-updates" class="panel settings-updates" hidden>
             <div class="panel-heading">
-              <div><p class="eyebrow">QUOTARR UPDATES</p><h2>Check for updates</h2></div>
+              <div>
+                <p class="eyebrow">QUOTARR UPDATES</p>
+                <h2>Check for updates</h2>
+              </div>
             </div>
-            <p class="form-intro">Fetch the latest commit information from GitHub and see the update steps for this installation.</p>
-            <button id="check-updates" class="button button-secondary" type="button">Check for updates</button>
+            <p class="form-intro">
+              Fetch the latest commit information from GitHub and see the update steps for this
+              installation.
+            </p>
+            <button id="check-updates" class="button button-secondary" type="button">
+              Check for updates
+            </button>
             <div id="update-notice" class="notice" role="status" hidden></div>
           </section>
           <div id="settings-connections">
-          <form id="settings-form" class="settings-layout">
-            <div class="settings-main">
-              <section class="panel">
-                <div class="panel-heading">
-                  <div><p class="eyebrow">SERVICE CONNECTIONS</p><h2>API endpoints</h2></div>
-                </div>
-                <p class="form-intro">Enter the base URLs reachable from this computer. API keys stay on this server and are never sent to the browser.</p>
-                <div class="service-grid">
-                  <div class="service-card">
-                    <label for="seerr-url">Seerr URL</label>
-                    <input id="seerr-url" name="seerr-url" type="url" placeholder="http://localhost:5055" autocomplete="url">
-                    <label for="seerr-key">API key</label>
-                    <input id="seerr-key" name="seerr-key" type="password" placeholder="Leave blank to keep saved key" autocomplete="new-password">
-                    <label class="filter-field polling-interval-field" for="seerr-polling-interval">
-                      Check for new requests every (minutes)
-                      <input id="seerr-polling-interval" type="number" min="1" max="1440" step="1" required value="1">
-                    </label>
-                    <p class="form-intro">1–1,440 minutes. Dashboard refreshes also check for new requests.</p>
-                    <p id="seerr-status" class="service-status">Not configured</p>
+            <form id="settings-form" class="settings-layout">
+              <div class="settings-main">
+                <section class="panel">
+                  <div class="panel-heading">
+                    <div>
+                      <p class="eyebrow">SERVICE CONNECTIONS</p>
+                      <h2>API endpoints</h2>
+                    </div>
                   </div>
-                  <div class="service-card">
-                    <label for="radarr-url">Radarr URL</label>
-                    <input id="radarr-url" name="radarr-url" type="url" placeholder="http://localhost:7878" autocomplete="url">
-                    <label for="radarr-key">API key</label>
-                    <input id="radarr-key" name="radarr-key" type="password" placeholder="Leave blank to keep saved key" autocomplete="new-password">
-                    <p id="radarr-status" class="service-status">Not configured</p>
+                  <p class="form-intro">
+                    Enter the base URLs reachable from this computer. API keys stay on this server
+                    and are never sent to the browser.
+                  </p>
+                  <div class="service-grid">
+                    <div class="service-card">
+                      <label for="seerr-url">Seerr URL</label>
+                      <input
+                        id="seerr-url"
+                        name="seerr-url"
+                        type="url"
+                        placeholder="http://localhost:5055"
+                        autocomplete="url"
+                      />
+                      <label for="seerr-key">API key</label>
+                      <input
+                        id="seerr-key"
+                        name="seerr-key"
+                        type="password"
+                        placeholder="Leave blank to keep saved key"
+                        autocomplete="new-password"
+                      />
+                      <label
+                        class="filter-field polling-interval-field"
+                        for="seerr-polling-interval"
+                      >
+                        Check for new requests every (minutes)
+                        <input
+                          id="seerr-polling-interval"
+                          type="number"
+                          min="1"
+                          max="1440"
+                          step="1"
+                          required
+                          value="1"
+                        />
+                      </label>
+                      <p class="form-intro">
+                        1–1,440 minutes. Dashboard refreshes also check for new requests.
+                      </p>
+                      <p id="seerr-status" class="service-status">Not configured</p>
+                    </div>
+                    <div class="service-card">
+                      <label for="radarr-url">Radarr URL</label>
+                      <input
+                        id="radarr-url"
+                        name="radarr-url"
+                        type="url"
+                        placeholder="http://localhost:7878"
+                        autocomplete="url"
+                      />
+                      <label for="radarr-key">API key</label>
+                      <input
+                        id="radarr-key"
+                        name="radarr-key"
+                        type="password"
+                        placeholder="Leave blank to keep saved key"
+                        autocomplete="new-password"
+                      />
+                      <p id="radarr-status" class="service-status">Not configured</p>
+                    </div>
+                    <div class="service-card">
+                      <label for="sonarr-url">Sonarr URL</label>
+                      <input
+                        id="sonarr-url"
+                        name="sonarr-url"
+                        type="url"
+                        placeholder="http://localhost:8989"
+                        autocomplete="url"
+                      />
+                      <label for="sonarr-key">API key</label>
+                      <input
+                        id="sonarr-key"
+                        name="sonarr-key"
+                        type="password"
+                        placeholder="Leave blank to keep saved key"
+                        autocomplete="new-password"
+                      />
+                      <p id="sonarr-status" class="service-status">Not configured</p>
+                    </div>
                   </div>
-                  <div class="service-card">
-                    <label for="sonarr-url">Sonarr URL</label>
-                    <input id="sonarr-url" name="sonarr-url" type="url" placeholder="http://localhost:8989" autocomplete="url">
-                    <label for="sonarr-key">API key</label>
-                    <input id="sonarr-key" name="sonarr-key" type="password" placeholder="Leave blank to keep saved key" autocomplete="new-password">
-                    <p id="sonarr-status" class="service-status">Not configured</p>
+                </section>
+
+                <section class="panel">
+                  <div class="panel-heading">
+                    <div>
+                      <p class="eyebrow">PROFILE ALLOWANCES</p>
+                      <h2>Storage caps</h2>
+                    </div>
+                    <span id="profile-count" class="count-pill">0 profiles</span>
                   </div>
-                </div>
-              </section>
+                  <p class="form-intro">
+                    Profiles are imported from Seerr. Leave a cap at 0 for no limit.
+                  </p>
+                  <div id="cap-list" class="cap-list">
+                    <p class="muted">Save service connections and sync to load Seerr profiles.</p>
+                  </div>
+                </section>
+              </div>
 
               <section class="panel">
                 <div class="panel-heading">
-                  <div><p class="eyebrow">PROFILE ALLOWANCES</p><h2>Storage caps</h2></div>
-                  <span id="profile-count" class="count-pill">0 profiles</span>
+                  <div>
+                    <p class="eyebrow">UNREQUESTED MEDIA</p>
+                    <h2>Default category</h2>
+                  </div>
                 </div>
-                <p class="form-intro">Profiles are imported from Seerr. Leave a cap at 0 for no limit.</p>
-                <div id="cap-list" class="cap-list">
-                  <p class="muted">Save service connections and sync to load Seerr profiles.</p>
+                <p class="form-intro">
+                  Anything in Radarr or Sonarr without a matching Seerr request goes here.
+                </p>
+                <div class="default-category-fields">
+                  <label class="filter-field" for="default-category"
+                    >Category name
+                    <input id="default-category" maxlength="60" required value="Unrequested" />
+                  </label>
+                  <label class="filter-field"
+                    >Entries per profile page
+                    <select id="page-size">
+                      <option value="10">10</option>
+                      <option value="25" selected>25</option>
+                      <option value="50">50</option>
+                      <option value="100">100</option>
+                    </select>
+                  </label>
                 </div>
               </section>
-            </div>
-
-            <section class="panel">
-              <div class="panel-heading">
-                <div><p class="eyebrow">UNREQUESTED MEDIA</p><h2>Default category</h2></div>
+              <div class="settings-actions">
+                <button id="save-settings" class="button button-primary" type="submit">
+                  Save settings
+                </button>
+                <button id="sync-settings" class="button button-secondary" type="button">
+                  Save & sync profiles
+                </button>
               </div>
-              <p class="form-intro">Anything in Radarr or Sonarr without a matching Seerr request goes here.</p>
-              <div class="default-category-fields">
-                <label class="filter-field" for="default-category">Category name
-                  <input id="default-category" maxlength="60" required value="Unrequested">
-                </label>
-                <label class="filter-field">Entries per profile page
-                  <select id="page-size">
-                    <option value="10">10</option>
-                    <option value="25" selected>25</option>
-                    <option value="50">50</option>
-                    <option value="100">100</option>
-                  </select>
-                </label>
-              </div>
-            </section>
-            <div class="settings-actions">
-              <button id="save-settings" class="button button-primary" type="submit">Save settings</button>
-              <button id="sync-settings" class="button button-secondary" type="button">Save & sync profiles</button>
-            </div>
-          </form>
+            </form>
           </div>
           <section id="settings-notifications" class="notification-settings" hidden>
             <label class="notification-global-toggle">
-              <input id="notification-enabled" type="checkbox" checked>
+              <input id="notification-enabled" type="checkbox" checked />
               <span class="notification-toggle-track" aria-hidden="true"></span>
               <span class="notification-global-copy">
                 <strong>Enable notifications</strong>
@@ -181,62 +297,106 @@
               </span>
             </label>
             <fieldset id="notification-options" class="notification-settings-fields">
-            <section class="panel">
-              <div class="panel-heading">
-                <div><p class="eyebrow">STORAGE ALERTS</p><h2>Notification rules</h2></div>
-              </div>
-              <p class="form-intro">Quotarr checks each profile's library usage every five minutes. Alerts are sent when a profile crosses the threshold or reaches its storage cap. A level alerts once until usage falls below it again.</p>
-              <div class="notification-rules">
-                <label class="filter-field">Alert at
-                  <span class="notification-percent">
-                    <input id="notification-threshold" type="number" min="1" max="99" step="1" value="80">
-                    <span>% of cap</span>
-                  </span>
-                </label>
-                <label class="notification-checkbox">
-                  <input id="notification-full" type="checkbox" checked>
-                  <span>Also notify when a profile reaches 100% of its cap</span>
-                </label>
-              </div>
-            </section>
-            <section class="panel">
-              <div class="panel-heading">
-                <div><p class="eyebrow">DELIVERY PROVIDERS</p><h2>Notification services</h2></div>
-              </div>
-              <p class="form-intro">Configure one or more providers. Credentials are stored on this server and are never returned to the browser. Leave a saved secret blank to keep it.</p>
-              <div class="notification-add-controls">
-                <button id="add-notification-service" class="button button-secondary" type="button" aria-expanded="false" aria-controls="notification-service-menu">
-                  <span aria-hidden="true">+</span> Add a service
-                </button>
-                <div id="notification-service-menu" class="notification-service-menu" role="group" aria-label="Choose a notification service" hidden></div>
-              </div>
-              <div id="notification-providers" class="notification-provider-grid"></div>
-            </section>
+              <section class="panel">
+                <div class="panel-heading">
+                  <div>
+                    <p class="eyebrow">STORAGE ALERTS</p>
+                    <h2>Notification rules</h2>
+                  </div>
+                </div>
+                <p class="form-intro">
+                  Quotarr checks each profile's library usage based on your polling rate. Alerts are
+                  sent when a profile crosses the threshold or reaches its storage cap. A level
+                  alerts once until usage falls below it again.
+                </p>
+                <div class="notification-rules">
+                  <label class="filter-field"
+                    >Alert at
+                    <span class="notification-percent">
+                      <input
+                        id="notification-threshold"
+                        type="number"
+                        min="1"
+                        max="99"
+                        step="1"
+                        value="80"
+                      />
+                      <span>% of cap</span>
+                    </span>
+                  </label>
+                  <label class="notification-checkbox">
+                    <input id="notification-full" type="checkbox" checked />
+                    <span>Also notify when a profile reaches 100% of its cap</span>
+                  </label>
+                </div>
+              </section>
+              <section class="panel">
+                <div class="panel-heading">
+                  <div>
+                    <p class="eyebrow">DELIVERY PROVIDERS</p>
+                    <h2>Notification services</h2>
+                  </div>
+                </div>
+                <p class="form-intro">
+                  Configure one or more providers. Credentials are stored on this server and are
+                  never returned to the browser. Leave a saved secret blank to keep it.
+                </p>
+                <div class="notification-add-controls">
+                  <button
+                    id="add-notification-service"
+                    class="button button-secondary"
+                    type="button"
+                    aria-expanded="false"
+                    aria-controls="notification-service-menu"
+                  >
+                    <span aria-hidden="true">+</span> Add a service
+                  </button>
+                  <div
+                    id="notification-service-menu"
+                    class="notification-service-menu"
+                    role="group"
+                    aria-label="Choose a notification service"
+                    hidden
+                  ></div>
+                </div>
+                <div id="notification-providers" class="notification-provider-grid"></div>
+              </section>
             </fieldset>
             <div class="settings-actions">
-              <button id="save-notifications" class="button button-primary" type="button">Save notifications</button>
+              <button id="save-notifications" class="button button-primary" type="button">
+                Save notifications
+              </button>
             </div>
           </section>
           <section id="settings-reassign" class="panel reassign-settings" hidden>
             <div class="panel-heading">
-              <div><p class="eyebrow">LIBRARY ASSIGNMENTS</p><h2>Find and reassign media</h2></div>
+              <div>
+                <p class="eyebrow">LIBRARY ASSIGNMENTS</p>
+                <h2>Find and reassign media</h2>
+              </div>
               <span id="reassign-count" class="count-pill">0 titles</span>
             </div>
             <div class="reassign-filters">
-              <label class="filter-field search-field">Search titles
-                <input id="reassign-search" type="search" placeholder="Search by title">
+              <label class="filter-field search-field"
+                >Search titles
+                <input id="reassign-search" type="search" placeholder="Search by title" />
               </label>
-              <label class="filter-field">Requested by
-                <select id="reassign-requester"><option value="all">Everyone</option></select>
+              <label class="filter-field"
+                >Requested by
+                <select id="reassign-requester">
+                  <option value="all">Everyone</option>
+                </select>
               </label>
-              <label class="filter-field">Media type
+              <label class="filter-field"
+                >Media type
                 <select id="reassign-type">
                   <option value="all">Movies & shows</option>
                   <option value="Movie">Movies</option>
                   <option value="Show">Shows</option>
                 </select>
               </label>
-              <label class="filter-field">Sort by
+              <label class="filter-field"
+                >Sort by
                 <select id="reassign-sort">
                   <option value="date-newest">Date added · newest</option>
                   <option value="date-oldest">Date added · oldest</option>
@@ -247,41 +407,60 @@
             </div>
             <div class="bulk-reassign-toolbar">
               <label class="bulk-select-all">
-                <input id="select-filtered" type="checkbox">
+                <input id="select-filtered" type="checkbox" />
                 <span>Select all filtered</span>
               </label>
               <span id="bulk-selected-count" class="bulk-selected-count">0 selected</span>
-              <label class="filter-field bulk-target">Reassign selected to
+              <label class="filter-field bulk-target"
+                >Reassign selected to
                 <select id="bulk-profile">
                   <option value="">Choose a profile</option>
                 </select>
               </label>
-              <button id="bulk-assign-button" class="button button-primary" type="button" disabled>Reassign selected</button>
-              <button id="clear-selection" class="button button-secondary" type="button" disabled>Clear</button>
+              <button id="bulk-assign-button" class="button button-primary" type="button" disabled>
+                Reassign selected
+              </button>
+              <button id="clear-selection" class="button button-secondary" type="button" disabled>
+                Clear
+              </button>
             </div>
             <div id="reassign-list" class="media-list reassign-list"></div>
           </section>
           <section id="settings-delete" class="panel reassign-settings" hidden>
             <div class="panel-heading">
-              <div><p class="eyebrow">LIBRARY CLEANUP</p><h2>Hide media from Quotarr</h2></div>
+              <div>
+                <p class="eyebrow">LIBRARY CLEANUP</p>
+                <h2>Hide media from Quotarr</h2>
+              </div>
               <span id="delete-count" class="count-pill">0 titles</span>
             </div>
-            <p class="form-intro">By default, this only hides media from Quotarr. You can optionally remove titles from Radarr or Sonarr, and separately choose whether to delete their files. Quotarr can restore visibility, but cannot undo removal from those services or recover deleted files.</p>
+            <p class="form-intro">
+              By default, this only hides media from Quotarr. You can optionally remove titles from
+              Radarr or Sonarr, and separately choose whether to delete their files. Quotarr can
+              restore visibility, but cannot undo removal from those services or recover deleted
+              files.
+            </p>
             <div class="reassign-filters">
-              <label class="filter-field search-field">Search titles
-                <input id="delete-search" type="search" placeholder="Search by title">
+              <label class="filter-field search-field"
+                >Search titles
+                <input id="delete-search" type="search" placeholder="Search by title" />
               </label>
-              <label class="filter-field">Requested by
-                <select id="delete-requester"><option value="all">Everyone</option></select>
+              <label class="filter-field"
+                >Requested by
+                <select id="delete-requester">
+                  <option value="all">Everyone</option>
+                </select>
               </label>
-              <label class="filter-field">Media type
+              <label class="filter-field"
+                >Media type
                 <select id="delete-type">
                   <option value="all">Movies & shows</option>
                   <option value="Movie">Movies</option>
                   <option value="Show">Shows</option>
                 </select>
               </label>
-              <label class="filter-field">Sort by
+              <label class="filter-field"
+                >Sort by
                 <select id="delete-sort">
                   <option value="date-newest">Date added · newest</option>
                   <option value="date-oldest">Date added · oldest</option>
@@ -292,31 +471,52 @@
             </div>
             <div class="delete-options">
               <label>
-                <input id="delete-from-arr" type="checkbox">
+                <input id="delete-from-arr" type="checkbox" />
                 <span>Also remove selected titles from Radarr/Sonarr</span>
               </label>
               <label>
-                <input id="delete-files" type="checkbox" disabled>
+                <input id="delete-files" type="checkbox" disabled />
                 <span>Also delete files from disk <strong>(may be permanent)</strong></span>
               </label>
             </div>
-            <p class="delete-options-help">There is no separate delete-enable switch. Radarr/Sonarr must have write and delete permission for the media folder. For a safety net, configure <strong>Settings → Media Management → Recycle Bin</strong> in each service; without a recycle bin, deleted files may be permanent.</p>
+            <p class="delete-options-help">
+              There is no separate delete-enable switch. Radarr/Sonarr must have write and delete
+              permission for the media folder. For a safety net, configure
+              <strong>Settings → Media Management → Recycle Bin</strong> in each service; without a
+              recycle bin, deleted files may be permanent.
+            </p>
             <div class="bulk-reassign-toolbar delete-toolbar">
               <label class="bulk-select-all">
-                <input id="delete-select-filtered" type="checkbox">
+                <input id="delete-select-filtered" type="checkbox" />
                 <span>Select all filtered</span>
               </label>
               <span id="delete-selected-count" class="bulk-selected-count">0 selected</span>
               <span></span>
-              <button id="delete-selected-button" class="button button-secondary" type="button" disabled>Delete selected</button>
-              <button id="delete-clear-selection" class="button button-secondary" type="button" disabled>Clear</button>
+              <button
+                id="delete-selected-button"
+                class="button button-secondary"
+                type="button"
+                disabled
+              >
+                Delete selected
+              </button>
+              <button
+                id="delete-clear-selection"
+                class="button button-secondary"
+                type="button"
+                disabled
+              >
+                Clear
+              </button>
             </div>
             <div id="delete-list" class="media-list reassign-list"></div>
             <details id="deleted-media-details" class="deleted-media-details">
               <summary>
                 <span>Deleted media</span>
                 <span id="deleted-media-count" class="count-pill">0 titles</span>
-                <span class="expand-toggle deleted-media-toggle" aria-hidden="true"><span class="chevron-icon"></span></span>
+                <span class="expand-toggle deleted-media-toggle" aria-hidden="true"
+                  ><span class="chevron-icon"></span
+                ></span>
               </summary>
               <div id="deleted-media-list" class="media-list deleted-media-list"></div>
             </details>
