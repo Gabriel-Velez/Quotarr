@@ -1975,13 +1975,16 @@ footer span {
   }
 }
 
-@media (min-width: 520px) and (max-width: 600px) {
+@media (min-width: 260px) and (max-width: 600px) {
   .profile-head {
     flex-wrap: nowrap;
   }
   .profile-title-group {
     flex: 1 1 0;
     min-width: 0;
+  }
+  .profile-drag-handle {
+    flex-shrink: 0;
   }
   .profile-title-group h3 {
     min-width: 0;
@@ -1990,6 +1993,7 @@ footer span {
     white-space: nowrap;
   }
   .profile-head > strong {
+    flex-shrink: 0;
     margin-left: 0;
     white-space: nowrap;
   }
@@ -1998,6 +2002,7 @@ footer span {
     margin-left: 0;
   }
   .expand-toggle {
+    flex: 0 0 44px;
     margin-left: 0;
   }
 }
