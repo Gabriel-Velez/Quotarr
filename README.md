@@ -62,8 +62,8 @@ Set a storage cap per profile and choose a global action for full-cap users: rem
 
 | Settings tab       | Screenshot                                                                                                |
 | ------------------ | --------------------------------------------------------------------------------------------------------- |
-| Connections & caps | <img src="docs/screenshots/settings.png" alt="Connections and storage caps" width="320">                  |
-| Notifications      | <img src="docs/screenshots/settings-notifications.png" alt="Notification rules and services" width="320"> |
+| Connections & caps | <img src="docs/screenshots/settings.png" alt="Connections and storage caps with action options expanded" width="320"> |
+| Notifications      | <img src="docs/screenshots/settings-notifications.png" alt="Notification settings with provider choices expanded" width="320"> |
 | Reassign media     | <img src="docs/screenshots/settings-reassign.png" alt="Reassign media" width="320">                       |
 | Delete media       | <img src="docs/screenshots/settings-delete.png" alt="Delete media" width="320">                           |
 | Updates            | <img src="docs/screenshots/settings-updates.png" alt="Updates" width="320">                               |
