@@ -798,7 +798,14 @@ function renderDashboard(data) {
   });
   byId("last-updated").textContent =
     `Synced ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
-  if (state.user?.isAdmin) renderCapList(data.profiles, data.caps);
+  if (state.user?.isAdmin) {
+    renderCapList(
+      data.profiles,
+      data.caps,
+      state.settings?.capActionDefault,
+      state.settings?.capActions,
+    );
+  }
   if (state.user?.isAdmin) renderReassignList();
   if (state.user?.isAdmin) renderDeleteList();
   updateProgressThresholdColors();
@@ -825,13 +832,14 @@ async function refreshDashboard(showErrors = true) {
   }
 }
 
-function renderCapList(profiles, caps = {}) {
+function renderCapList(profiles, caps = {}, capActionDefault = "none", capActions = {}) {
   byId("profile-count").textContent =
     `${profiles.length} ${profiles.length === 1 ? "profile" : "profiles"}`;
+  byId("cap-action-default").value = capActionDefault;
   const list = byId("cap-list");
   list.replaceChildren();
   profiles.forEach((profile) => {
-    const row = document.createElement("label");
+    const row = document.createElement("div");
     row.className = "cap-row";
     const name = document.createElement("span");
     name.textContent = profile.name;
@@ -848,7 +856,29 @@ function renderCapList(profiles, caps = {}) {
     const suffix = document.createElement("span");
     suffix.textContent = "GB";
     inputWrap.append(input, suffix);
-    row.append(name, inputWrap);
+    const actionSelect = document.createElement("select");
+    actionSelect.className = "cap-action-select";
+    actionSelect.dataset.capActionProfile = profile.id;
+    actionSelect.setAttribute("aria-label", `${profile.name} storage-cap action`);
+    [
+      ["default", "Use global default"],
+      ["none", "No action"],
+      ["remove-request-access", "Remove request access"],
+      ["disable-auto-approve", "Disable auto-approval"],
+      ["remove-4k-request-access", "Remove 4K request access"],
+    ].forEach(([value, label]) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      actionSelect.append(option);
+    });
+    actionSelect.value = capActions[profile.id] ?? "default";
+    if (profile.id === "default") {
+      row.classList.add("cap-row-default");
+      row.append(name, inputWrap);
+    } else {
+      row.append(name, inputWrap, actionSelect);
+    }
     list.append(row);
   });
 }
@@ -929,7 +959,12 @@ async function loadSettings() {
   byId("default-category").value = state.settings.defaultCategory || "Unrequested";
   byId("page-size").value = String(state.settings.pageSize || 25);
   byId("seerr-polling-interval").value = String(state.settings.seerrPollingIntervalMinutes || 1);
-  renderCapList(state.dashboard?.profiles || [], state.settings.caps);
+  renderCapList(
+    state.dashboard?.profiles || [],
+    state.settings.caps,
+    state.settings.capActionDefault,
+    state.settings.capActions,
+  );
   loadNotificationSettings();
 }
 
@@ -939,6 +974,10 @@ async function saveSettings(sync) {
     [...document.querySelectorAll("[data-profile]")]
       .map((input) => [input.dataset.profile, input.value])
       .filter(([, value]) => value !== ""),
+  );
+  const capActions = Object.fromEntries(
+    [...document.querySelectorAll("[data-cap-action-profile]")]
+      .map((select) => [select.dataset.capActionProfile, select.value]),
   );
   const services = Object.fromEntries(
     ["seerr", "radarr", "sonarr"].map((name) => [
@@ -953,6 +992,8 @@ async function saveSettings(sync) {
         services,
         defaultCategory: byId("default-category").value,
         caps,
+        capActionDefault: byId("cap-action-default").value,
+        capActions,
         pageSize: Number(byId("page-size").value),
         seerrPollingIntervalMinutes: Number(byId("seerr-polling-interval").value),
         notifications: notificationSettingsFromForm(),

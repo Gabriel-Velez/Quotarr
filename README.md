@@ -58,6 +58,8 @@ Sign in with the Jellyfin username and password associated with your Seerr accou
 
 Only Seerr administrators can access Settings. Other signed-in users can view the Overview and request history.
 
+Set a storage cap per profile and choose a global action for full-cap users: remove request access, disable auto-approval, or remove 4K request access. Each profile can override the default or choose no action. Quotarr restores the affected Seerr permissions when usage drops below the cap or the action no longer applies; Seerr administrators are never restricted.
+
 | Settings tab       | Screenshot                                                                                                |
 | ------------------ | --------------------------------------------------------------------------------------------------------- |
 | Connections & caps | <img src="docs/screenshots/settings.png" alt="Connections and storage caps" width="320">                  |

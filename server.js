@@ -26,6 +26,38 @@ const ALLOWED_HOSTS = new Set((process.env.ALLOWED_HOSTS || 'localhost,127.0.0.1
 const SESSION_COOKIE = 'storage_tally_session';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const ADMIN_PERMISSION = 2;
+const SEERR_PERMISSION = {
+  REQUEST: 32,
+  AUTO_APPROVE: 128,
+  AUTO_APPROVE_MOVIE: 256,
+  AUTO_APPROVE_TV: 512,
+  REQUEST_4K: 1024,
+  REQUEST_4K_MOVIE: 2048,
+  REQUEST_4K_TV: 4096,
+  AUTO_APPROVE_4K: 32768,
+  AUTO_APPROVE_4K_MOVIE: 65536,
+  AUTO_APPROVE_4K_TV: 131072,
+  REQUEST_MOVIE: 262144,
+  REQUEST_TV: 524288,
+};
+const CAP_ACTION_MASKS = {
+  'remove-request-access': SEERR_PERMISSION.REQUEST
+    | SEERR_PERMISSION.REQUEST_MOVIE
+    | SEERR_PERMISSION.REQUEST_TV
+    | SEERR_PERMISSION.REQUEST_4K
+    | SEERR_PERMISSION.REQUEST_4K_MOVIE
+    | SEERR_PERMISSION.REQUEST_4K_TV,
+  'disable-auto-approve': SEERR_PERMISSION.AUTO_APPROVE
+    | SEERR_PERMISSION.AUTO_APPROVE_MOVIE
+    | SEERR_PERMISSION.AUTO_APPROVE_TV
+    | SEERR_PERMISSION.AUTO_APPROVE_4K
+    | SEERR_PERMISSION.AUTO_APPROVE_4K_MOVIE
+    | SEERR_PERMISSION.AUTO_APPROVE_4K_TV,
+  'remove-4k-request-access': SEERR_PERMISSION.REQUEST_4K
+    | SEERR_PERMISSION.REQUEST_4K_MOVIE
+    | SEERR_PERMISSION.REQUEST_4K_TV,
+};
+const CAP_ACTIONS = new Set(['none', ...Object.keys(CAP_ACTION_MASKS)]);
 const GITHUB_REPOSITORY = 'Gabriel-Velez/Quotarr';
 const UPDATE_TRACKED_FILES = [
   'package.json',
@@ -44,6 +76,9 @@ const DEFAULTS = {
   },
   defaultCategory: 'Unrequested',
   caps: {},
+  capActionDefault: 'none',
+  capActions: {},
+  capPermissionStates: {},
   profileNames: {},
   assignments: {},
   reassignments: {},
@@ -121,6 +156,24 @@ async function loadSettings() {
       ...saved,
       services: { ...DEFAULTS.services, ...saved.services },
       caps: saved.caps || {},
+      capActionDefault: CAP_ACTIONS.has(saved.capActionDefault)
+        ? saved.capActionDefault
+        : DEFAULTS.capActionDefault,
+      capActions: saved.capActions && typeof saved.capActions === 'object' && !Array.isArray(saved.capActions)
+        ? Object.fromEntries(Object.entries(saved.capActions)
+          .filter(([id, action]) => id && id.length <= 100 && CAP_ACTIONS.has(action)))
+        : {},
+      capPermissionStates: saved.capPermissionStates
+        && typeof saved.capPermissionStates === 'object'
+        && !Array.isArray(saved.capPermissionStates)
+        ? Object.fromEntries(Object.entries(saved.capPermissionStates).filter(([id, state]) =>
+          id && id.length <= 100
+          && state
+          && typeof state === 'object'
+          && CAP_ACTION_MASKS[state.action]
+          && Number.isSafeInteger(state.originalPermissions)
+          && state.originalPermissions >= 0))
+        : {},
       profileNames: saved.profileNames && typeof saved.profileNames === 'object' && !Array.isArray(saved.profileNames)
         ? Object.fromEntries(Object.entries(saved.profileNames)
           .filter(([id, name]) => id && id.length <= 100 && typeof name === 'string' && name.trim().length <= 255))
@@ -233,6 +286,8 @@ function safeSettings() {
     ),
     defaultCategory: settings.defaultCategory,
     caps: settings.caps,
+    capActionDefault: settings.capActionDefault,
+    capActions: settings.capActions,
     pageSize: settings.pageSize,
     seerrPollingIntervalMinutes: settings.seerrPollingIntervalMinutes,
     notifications: {
@@ -578,6 +633,31 @@ async function serviceJson(serviceName, apiPath) {
   }
 }
 
+async function updateSeerrUserPermissions(userId, permissions) {
+  const service = settings.services.seerr;
+  if (!service.url || !service.apiKey) {
+    throw new Error('Configure the Seerr URL and API key in Settings.');
+  }
+  let response;
+  try {
+    response = await fetch(`${service.url}/api/v1/user/${encodeURIComponent(userId)}`, {
+      method: 'PUT',
+      headers: {
+        'X-Api-Key': service.apiKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ permissions }),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    throw new Error("Could not connect to Seerr while updating a profile's permissions.");
+  }
+  if (!response.ok) {
+    throw new Error(`Seerr returned HTTP ${response.status} while updating profile ${userId} permissions.`);
+  }
+}
+
 async function fetchRequests() {
   const all = [];
   const take = 100;
@@ -730,11 +810,11 @@ async function getCurrentInventory() {
   series.forEach((show) => {
     if (show.id != null) arrRecords.set(arrMediaKey('show', show), { serviceName: 'sonarr', id: show.id });
   });
-  return { inventory, arrRecords };
+  return { inventory, arrRecords, users };
 }
 
 async function getDashboard(includeDeleted = false) {
-  const { inventory } = await getCurrentInventory();
+  const { inventory, users } = await getCurrentInventory();
   const deletedMedia = settings.deletedMedia || {};
   const deletedKeys = new Set(Object.keys(deletedMedia));
   const currentItems = new Map(inventory.items.map((item) => [item.key, item]));
@@ -752,7 +832,7 @@ async function getDashboard(includeDeleted = false) {
   });
   inventory.items = inventory.items.filter((item) => !deletedKeys.has(item.key));
   inventory.requests = inventory.requests.filter((entry) => !deletedKeys.has(entry.itemKey));
-  scheduleStorageNotificationCheck('dashboard refresh', inventory);
+  scheduleStorageNotificationCheck('dashboard refresh', { inventory, users });
   const profileOrder = new Map(settings.profileOrder.map((id, index) => [id, index]));
   const profiles = inventory.profiles.filter((profile) => profile.id !== 'default');
   profiles.sort((a, b) => {
@@ -916,6 +996,28 @@ async function saveClientSettings(request) {
   const currentCaps = settings.caps || {};
   const capsChanged = Object.keys(caps).length !== Object.keys(currentCaps).length
     || Object.entries(caps).some(([profileId, cap]) => Number(currentCaps[profileId]) !== cap);
+  const capActionDefault = body.capActionDefault === undefined
+    ? settings.capActionDefault
+    : String(body.capActionDefault);
+  if (!CAP_ACTIONS.has(capActionDefault)) {
+    throw new Error('Choose a valid default storage-cap action.');
+  }
+  const capActions = {};
+  const submittedCapActions = body.capActions === undefined ? settings.capActions || {} : body.capActions;
+  if (!submittedCapActions || typeof submittedCapActions !== 'object' || Array.isArray(submittedCapActions)) {
+    throw new Error('Storage-cap profile actions must be an object.');
+  }
+  for (const [profileId, value] of Object.entries(submittedCapActions)) {
+    if (profileId.length > 100) continue;
+    const action = String(value);
+    if (action === 'default') continue;
+    if (!CAP_ACTIONS.has(action)) throw new Error(`Choose a valid storage-cap action for profile ${profileId}.`);
+    capActions[profileId] = action;
+  }
+  const currentCapActions = settings.capActions || {};
+  const capActionsChanged = capActionDefault !== settings.capActionDefault
+    || Object.keys(capActions).length !== Object.keys(currentCapActions).length
+    || Object.entries(capActions).some(([profileId, action]) => currentCapActions[profileId] !== action);
   const pageSize = [10, 25, 50, 100].includes(Number(body.pageSize)) ? Number(body.pageSize) : settings.pageSize;
   const seerrPollingIntervalMinutes = body.seerrPollingIntervalMinutes === undefined
     ? settings.seerrPollingIntervalMinutes
@@ -981,12 +1083,16 @@ async function saveClientSettings(request) {
     services,
     defaultCategory,
     caps,
+    capActionDefault,
+    capActions,
     pageSize,
     seerrPollingIntervalMinutes,
     notifications,
   };
   await saveSettings(settings);
-  if (capsChanged) scheduleStorageNotificationCheck('a storage cap update');
+  if (capsChanged || capActionsChanged) {
+    scheduleStorageNotificationCheck('a storage cap or action update');
+  }
   if (pollingIntervalChanged) configureSeerrRequestPolling();
   return safeSettings();
 }
@@ -1073,7 +1179,7 @@ async function performStorageNotificationCheck(inventorySnapshot) {
   });
   if (!hasEnabledProvider) return;
 
-  const inventory = inventorySnapshot || (await getCurrentInventory()).inventory;
+  const inventory = inventorySnapshot?.inventory || inventorySnapshot || (await getCurrentInventory()).inventory;
   const usageByProfile = new Map();
   inventory.items
     .filter((item) => !settings.deletedMedia?.[item.key])
@@ -1137,9 +1243,119 @@ async function performStorageNotificationCheck(inventorySnapshot) {
   await saveSettings(settings);
 }
 
+function shouldCheckStorageCapPolicies() {
+  if (Object.keys(settings.capPermissionStates || {}).length > 0) return true;
+  return Object.entries(settings.caps || {}).some(([profileId, value]) => {
+    const capGb = Number(value);
+    const action = settings.capActions?.[profileId] ?? settings.capActionDefault;
+    return Number.isFinite(capGb) && capGb > 0 && action !== 'none';
+  });
+}
+
+async function saveCapPermissionStates(capPermissionStates) {
+  const nextSettings = { ...settings, capPermissionStates: { ...capPermissionStates } };
+  await saveSettings(nextSettings);
+  settings = nextSettings;
+}
+
+async function performStorageCapPolicyCheck(inventorySnapshot) {
+  if (!shouldCheckStorageCapPolicies()) return;
+  let snapshot = inventorySnapshot;
+  if (!snapshot?.inventory || !Array.isArray(snapshot.users)) {
+    snapshot = await getCurrentInventory();
+  }
+  const { inventory, users } = snapshot;
+  const usersById = new Map(users.map((user) => [String(user.id), user]));
+  const usageByProfile = new Map();
+  inventory.items
+    .filter((item) => !settings.deletedMedia?.[item.key])
+    .forEach((item) => usageByProfile.set(
+      item.profileId,
+      (usageByProfile.get(item.profileId) || 0) + item.size,
+    ));
+  const states = { ...(settings.capPermissionStates || {}) };
+
+  for (const profile of inventory.profiles.filter((entry) => entry.id !== 'default')) {
+    const userId = String(profile.id);
+    const user = usersById.get(userId);
+    if (!user) continue;
+
+    let permissions = Number(user.permissions);
+    if (!Number.isSafeInteger(permissions) || permissions < 0) {
+      throw new Error(`Seerr returned invalid permissions for profile ${userId}.`);
+    }
+
+    const capGb = Number(settings.caps[profile.id]);
+    const capBytes = capGb * 1024 ** 3;
+    const usedBytes = usageByProfile.get(profile.id) || 0;
+    const capIsFull = Number.isFinite(capGb) && capGb > 0 && usedBytes >= capBytes;
+    let action = capIsFull
+      ? settings.capActions?.[profile.id] ?? settings.capActionDefault
+      : 'none';
+    const isAdmin = (permissions & ADMIN_PERMISSION) === ADMIN_PERMISSION;
+    if (isAdmin) action = 'none';
+
+    let state = states[userId];
+    if (state && (action === 'none' || state.action !== action)) {
+      const restoreMask = CAP_ACTION_MASKS[state.action];
+      const restoredPermissions = (permissions & ~restoreMask)
+        | (state.originalPermissions & restoreMask);
+      if (restoredPermissions !== permissions) {
+        await updateSeerrUserPermissions(userId, restoredPermissions);
+        user.permissions = restoredPermissions;
+        permissions = restoredPermissions;
+      }
+      delete states[userId];
+      await saveCapPermissionStates(states);
+      state = null;
+    }
+
+    if (action === 'none') continue;
+
+    const actionMask = CAP_ACTION_MASKS[action];
+    if (!state) {
+      state = { action, originalPermissions: permissions };
+      states[userId] = state;
+      await saveCapPermissionStates(states);
+    }
+    const restrictedPermissions = permissions & ~actionMask;
+    if (restrictedPermissions !== permissions) {
+      await updateSeerrUserPermissions(userId, restrictedPermissions);
+      user.permissions = restrictedPermissions;
+    }
+  }
+}
+
+let capPolicyCheckPromise;
+
+function trackCapPolicyCheck(check) {
+  let tracked;
+  tracked = check.finally(() => {
+    if (capPolicyCheckPromise === tracked) capPolicyCheckPromise = null;
+  });
+  capPolicyCheckPromise = tracked;
+  return tracked;
+}
+
+function checkStorageCapPolicies(recheckAfterCurrent = false, inventorySnapshot) {
+  if (capPolicyCheckPromise) {
+    if (!recheckAfterCurrent) return capPolicyCheckPromise;
+    const queuedCheck = capPolicyCheckPromise
+      .catch((error) => {
+        console.error(`Storage-cap enforcement failed before a queued recheck: ${error.message}`);
+      })
+      .then(() => performStorageCapPolicyCheck(inventorySnapshot));
+    return trackCapPolicyCheck(queuedCheck);
+  }
+  return trackCapPolicyCheck(performStorageCapPolicyCheck(inventorySnapshot));
+}
+
 function scheduleStorageNotificationCheck(reason, inventorySnapshot) {
   void checkStorageNotifications(true, inventorySnapshot).catch((error) => {
     console.error(`Could not check storage notifications after ${reason}: ${error.message}`);
+  });
+  void checkStorageCapPolicies(true, inventorySnapshot).catch((error) => {
+    console.error(`Could not enforce storage-cap permissions after ${reason}: ${error.message}`);
   });
 }
 
@@ -1530,9 +1746,17 @@ if (require.main === module) {
       void checkStorageNotifications().catch((error) => {
         console.error(`Could not check storage notification thresholds: ${error.message}`);
       });
+      void checkStorageCapPolicies().catch((error) => {
+        console.error(`Could not enforce storage-cap permissions: ${error.message}`);
+      });
       setInterval(() => {
         void checkStorageNotifications().catch((error) => {
           console.error(`Could not check storage notification thresholds: ${error.message}`);
+        });
+      }, 5 * 60 * 1000).unref();
+      setInterval(() => {
+        void checkStorageCapPolicies().catch((error) => {
+          console.error(`Could not enforce storage-cap permissions: ${error.message}`);
         });
       }, 5 * 60 * 1000).unref();
       void checkForNewSeerrRequests().catch((error) => {
@@ -1546,4 +1770,10 @@ if (require.main === module) {
     });
 }
 
-module.exports = { checkForNewSeerrRequests, checkStorageNotifications, loadSettings, server };
+module.exports = {
+  checkForNewSeerrRequests,
+  checkStorageCapPolicies,
+  checkStorageNotifications,
+  loadSettings,
+  server,
+};

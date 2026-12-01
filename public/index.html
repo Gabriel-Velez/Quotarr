@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#111827" />
     <title>Quotarr</title>
     <link rel="icon" type="image/png" href="/quotarr.png" />
-    <link rel="stylesheet" href="/styles.css?v=20261128-seerr-polling-placement" />
-    <script src="/app.js?v=20261128-seerr-polling-setting" defer></script>
+    <link rel="stylesheet" href="/styles.css?v=20261130-cap-actions" />
+    <script src="/app.js?v=20261130-cap-actions" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -245,6 +245,18 @@
                   <p class="form-intro">
                     Profiles are imported from Seerr. Leave a cap at 0 for no limit.
                   </p>
+                  <label class="cap-action-default" for="cap-action-default">
+                    <span>
+                      <strong>When a profile reaches its cap</strong>
+                      <small>Choose the default Seerr permission change.</small>
+                    </span>
+                    <select id="cap-action-default" aria-label="Default storage-cap action">
+                      <option value="none">No action</option>
+                      <option value="remove-request-access">Remove request access</option>
+                      <option value="disable-auto-approve">Disable auto-approval</option>
+                      <option value="remove-4k-request-access">Remove 4K request access</option>
+                    </select>
+                  </label>
                   <div id="cap-list" class="cap-list">
                     <p class="muted">Save service connections and sync to load Seerr profiles.</p>
                   </div>

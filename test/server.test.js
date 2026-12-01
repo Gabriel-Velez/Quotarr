@@ -51,6 +51,16 @@ async function waitForNotificationAlertState(dataDir, profileId, expectedState) 
   throw new Error(`Notification state for profile ${profileId} did not reach ${expectedState}.`);
 }
 
+async function waitForSeerrPermissions(users, userId, expectedPermissions) {
+  const deadline = Date.now() + 2000;
+  while (Date.now() < deadline) {
+    const user = users.find(({ id }) => String(id) === String(userId));
+    if (user?.permissions === expectedPermissions) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error(`Seerr permissions for user ${userId} did not reach ${expectedPermissions}.`);
+}
+
 async function localUpdateTree() {
   const root = path.resolve(__dirname, '..');
   const files = [
@@ -112,6 +122,20 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
   const sonarrDeletes = [];
   const notificationDeliveries = [];
   const failedDeleteIds = new Set([9]);
+  const permissionBits = {
+    requests: 32 | 262144 | 524288 | 1024 | 2048 | 4096,
+    autoApprove: 128 | 256 | 512 | 32768 | 65536 | 131072,
+    request4k: 1024 | 2048 | 4096,
+    unrelated: 8,
+  };
+  const originalRegularPermissions = permissionBits.requests
+    | permissionBits.autoApprove
+    | permissionBits.unrelated;
+  const seerrUsers = [
+    { id: 1, username: 'admin', permissions: 2 },
+    { id: 2, username: 'regular', permissions: originalRegularPermissions },
+  ];
+  const permissionUpdates = [];
 
   const seerrServer = http.createServer(async (request, response) => {
     const url = new URL(request.url, 'http://localhost');
@@ -121,12 +145,11 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
       const { username, password } = JSON.parse(raw);
       if (password !== 'valid-test-password') return respond(response, 401, { error: 'invalid' });
       const token = `session-${username}`;
+      const user = seerrUsers.find((entry) => entry.username === username);
       seerrSessions.set(token, {
-        id: username === 'admin' ? 1 : 2,
-        username,
+        ...user,
         jellyfinUsername: username,
         email: `${username}@example.test`,
-        permissions: username === 'admin' ? 2 : 0,
       });
       response.setHeader('Set-Cookie', `connect.sid=${token}; Path=/; HttpOnly`);
       return respond(response, 200, { ok: true });
@@ -137,10 +160,21 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
       return session ? respond(response, 200, session) : respond(response, 401, { error: 'unauthenticated' });
     }
     if (url.pathname === '/api/v1/user') {
-      return respond(response, 200, { pageInfo: { results: 2 }, results: [
-        { id: 1, username: 'admin' },
-        { id: 2, username: 'regular' },
-      ] });
+      return respond(response, 200, { pageInfo: { results: seerrUsers.length }, results: seerrUsers });
+    }
+    if (/^\/api\/v1\/user\/\d+$/.test(url.pathname) && request.method === 'PUT') {
+      let raw = '';
+      for await (const chunk of request) raw += chunk;
+      const user = seerrUsers.find(({ id }) => String(id) === url.pathname.split('/').pop());
+      if (!user) return respond(response, 404, { error: 'not found' });
+      const body = JSON.parse(raw);
+      user.permissions = body.permissions;
+      permissionUpdates.push({
+        id: user.id,
+        permissions: body.permissions,
+        apiKey: request.headers['x-api-key'],
+      });
+      return respond(response, 200, user);
     }
     if (url.pathname === '/api/v1/request') {
       const requests = [...seerrRequests].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -200,6 +234,7 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     const baseUrl = await listen(app);
     const call = (route, options = {}) => fetch(`${baseUrl}${route}`, options);
     assert.match(await (await call('/')).text(), /Notification services/);
+    assert.match(await (await call('/')).text(), /id="cap-action-default"/);
     assert.match(await (await call('/')).text(), /data-settings-section="updates"/);
     assert.match(await (await call('/')).text(), /id="settings-updates"/);
     assert.match(await (await call('/service-worker.js')).text(), /showNotification/);
@@ -338,6 +373,8 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     const safeSettings = await settingsResponse.json();
     assert.equal(JSON.stringify(safeSettings).includes('test-seerr-key'), false);
     assert.equal(safeSettings.pageSize, 25);
+    assert.equal(safeSettings.capActionDefault, 'none');
+    assert.equal(Object.hasOwn(safeSettings, 'capPermissionStates'), false);
     assert.equal(safeSettings.seerrPollingIntervalMinutes, 1);
     assert.equal(safeSettings.notifications.thresholdPercent, 80);
     assert.equal(safeSettings.notifications.enabled, true);
@@ -370,6 +407,26 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     const singleDashboard = await (await call('/api/dashboard', { headers: adminHeaders })).json();
     assert.equal(singleDashboard.items[0].profileId, '1');
     assert.equal(singleDashboard.requests[0].profileId, '1');
+    const adminCapAction = await call('/api/settings', {
+      method: 'POST',
+      headers: { ...adminHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        services: {
+          seerr: { url: seerrUrl, apiKey: '' },
+          radarr: { url: radarrUrl, apiKey: '' },
+          sonarr: { url: sonarrUrl, apiKey: '' },
+        },
+        defaultCategory: 'Unrequested',
+        caps: { '1': 0.000001 },
+        capActionDefault: 'remove-request-access',
+        capActions: {},
+      }),
+    });
+    assert.equal(adminCapAction.status, 200);
+    await appModule.checkStorageCapPolicies(true);
+    assert.equal(seerrUsers[0].permissions, 2);
+    assert.deepEqual(permissionUpdates, []);
+
     const bulkAssignment = await call('/api/assign-bulk', {
       method: 'POST',
       headers: { ...adminHeaders, 'Content-Type': 'application/json' },
@@ -377,6 +434,59 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     });
     assert.equal(bulkAssignment.status, 200);
     assert.deepEqual(await bulkAssignment.json(), { assigned: 2 });
+    const saveCapPolicy = async (defaultAction, capActions = {}, capGb = 0.000001) => {
+      const response = await call('/api/settings', {
+        method: 'POST',
+        headers: { ...adminHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          services: {
+            seerr: { url: seerrUrl, apiKey: '' },
+            radarr: { url: radarrUrl, apiKey: '' },
+            sonarr: { url: sonarrUrl, apiKey: '' },
+          },
+          defaultCategory: 'Unrequested',
+          caps: { '2': capGb },
+          capActionDefault: defaultAction,
+          capActions,
+        }),
+      });
+      assert.equal(response.status, 200);
+    };
+    await saveCapPolicy('remove-request-access');
+    await waitForSeerrPermissions(
+      seerrUsers,
+      2,
+      originalRegularPermissions & ~permissionBits.requests,
+    );
+    assert.equal(seerrUsers[0].permissions, 2);
+    const activeCapSettings = await (await call('/api/settings', { headers: adminHeaders })).json();
+    assert.equal(activeCapSettings.capActionDefault, 'remove-request-access');
+    assert.equal(Object.hasOwn(activeCapSettings, 'capPermissionStates'), false);
+
+    await saveCapPolicy('remove-request-access', { '2': 'disable-auto-approve' });
+    await waitForSeerrPermissions(
+      seerrUsers,
+      2,
+      originalRegularPermissions & ~permissionBits.autoApprove,
+    );
+    await saveCapPolicy('remove-request-access', { '2': 'none' });
+    await waitForSeerrPermissions(seerrUsers, 2, originalRegularPermissions);
+    const savedCapActions = JSON.parse(await fs.readFile(path.join(dataDir, 'settings.json'), 'utf8')).capActions;
+    assert.deepEqual(savedCapActions, { '2': 'none' });
+    await appModule.loadSettings();
+    const inheritedCapActions = await (await call('/api/settings', { headers: adminHeaders })).json();
+    assert.deepEqual(inheritedCapActions.capActions, { '2': 'none' });
+
+    await saveCapPolicy('remove-4k-request-access');
+    await waitForSeerrPermissions(
+      seerrUsers,
+      2,
+      originalRegularPermissions & ~permissionBits.request4k,
+    );
+    await saveCapPolicy('remove-4k-request-access', {}, 0.01);
+    await waitForSeerrPermissions(seerrUsers, 2, originalRegularPermissions);
+    assert.ok(permissionUpdates.every(({ id, apiKey }) => id === 2 && apiKey === 'test-seerr-key'));
+
     const invalidBulkAssignment = await call('/api/assign-bulk', {
       method: 'POST',
       headers: { ...adminHeaders, 'Content-Type': 'application/json' },
