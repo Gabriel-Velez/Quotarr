@@ -857,12 +857,13 @@ async function refreshDashboard(showErrors = true) {
 }
 
 function renderCapList(profiles, caps = {}, capActionDefault = "none", capActions = {}) {
+  const capProfiles = profiles.filter((profile) => profile.id !== "default");
   byId("profile-count").textContent =
-    `${profiles.length} ${profiles.length === 1 ? "profile" : "profiles"}`;
+    `${capProfiles.length} ${capProfiles.length === 1 ? "profile" : "profiles"}`;
   byId("cap-action-default").value = capActionDefault;
   const list = byId("cap-list");
   list.replaceChildren();
-  profiles.forEach((profile) => {
+  capProfiles.forEach((profile) => {
     const row = document.createElement("div");
     row.className = "cap-row";
     const name = document.createElement("span");
@@ -897,12 +898,7 @@ function renderCapList(profiles, caps = {}, capActionDefault = "none", capAction
       actionSelect.append(option);
     });
     actionSelect.value = capActions[profile.id] ?? "default";
-    if (profile.id === "default") {
-      row.classList.add("cap-row-default");
-      row.append(name, inputWrap);
-    } else {
-      row.append(name, inputWrap, actionSelect);
-    }
+    row.append(name, inputWrap, actionSelect);
     list.append(row);
   });
 }
