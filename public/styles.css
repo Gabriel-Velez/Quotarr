@@ -1856,6 +1856,15 @@ footer span {
     height: 44px;
     font-size: 16px;
   }
+  #reassign-list .media-row {
+    grid-template-columns: 44px minmax(0, 1fr);
+    row-gap: 8px;
+  }
+  #reassign-list .media-row > select {
+    grid-column: 2;
+    width: 100%;
+    justify-self: stretch;
+  }
   .bulk-reassign-toolbar > .button,
   .deleted-media-row .button {
     min-height: 44px;
