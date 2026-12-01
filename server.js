@@ -1253,9 +1253,8 @@ function shouldCheckStorageCapPolicies() {
 }
 
 async function saveCapPermissionStates(capPermissionStates) {
-  const nextSettings = { ...settings, capPermissionStates: { ...capPermissionStates } };
-  await saveSettings(nextSettings);
-  settings = nextSettings;
+  settings = { ...settings, capPermissionStates: { ...capPermissionStates } };
+  await saveSettings(settings);
 }
 
 async function performStorageCapPolicyCheck(inventorySnapshot) {

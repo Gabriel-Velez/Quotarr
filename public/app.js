@@ -76,6 +76,25 @@ const SORT_OPTIONS = [
   ["size-biggest", "Size · biggest"],
   ["size-smallest", "Size · smallest"],
 ];
+const profileSortBreakpoint = window.matchMedia("(max-width: 600px)");
+
+function updateProfileSortPlacement() {
+  document.querySelectorAll(".profile-card").forEach((card) => {
+    const sort = card.querySelector(".profile-sort");
+    const sortSlot = card.querySelector(".request-sort-slot");
+    const head = card.querySelector(".profile-head");
+    const toggle = head?.querySelector(".expand-toggle");
+    if (!sort || !sortSlot || !head || !toggle) return;
+
+    if (profileSortBreakpoint.matches) {
+      if (!sortSlot.contains(sort)) sortSlot.append(sort);
+    } else if (sortSlot.contains(sort)) {
+      head.insertBefore(sort, toggle);
+    }
+  });
+}
+
+profileSortBreakpoint.addEventListener("change", updateProfileSortPlacement);
 
 function formatBytes(bytes, decimalPlaces) {
   if (!bytes) return "0 B";
@@ -600,6 +619,9 @@ function makeProfileCard(profile, data) {
             request.profileId === profile.id && !request.title.toLowerCase().startsWith("untitled"),
         );
   const drawEntries = renderEntryList(details, entries, pageSize, profile.id);
+  if (profileSortBreakpoint.matches) {
+    details.querySelector(".request-sort-slot").append(sort);
+  }
   sort.addEventListener("change", () => {
     const saved = state.profilePages[profile.id] || { query: "", page: 1 };
     state.profilePages[profile.id] = { ...saved, sort: sort.value, page: 1 };
@@ -629,7 +651,9 @@ function renderEntryList(container, entries, pageSize, stateKey) {
   search.placeholder = "Search this list";
   search.value = saved.query;
   search.setAttribute("aria-label", `Search ${stateKey} media`);
-  toolbar.append(heading, search);
+  const sortSlot = document.createElement("div");
+  sortSlot.className = "request-sort-slot";
+  toolbar.append(heading, search, sortSlot);
 
   const rowList = document.createElement("div");
   rowList.className = "request-entries";
