@@ -1083,6 +1083,10 @@ input::placeholder {
   color: #c6cfda;
   font-size: 12px;
 }
+.cap-action-select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 .cap-row {
   min-height: 48px;
   display: grid;

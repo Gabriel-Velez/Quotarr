@@ -885,6 +885,10 @@ function renderCapList(profiles, caps = {}, capActionDefault = "none", capAction
     actionSelect.className = "cap-action-select";
     actionSelect.dataset.capActionProfile = profile.id;
     actionSelect.setAttribute("aria-label", `${profile.name} storage-cap action`);
+    const updateActionAvailability = () => {
+      actionSelect.disabled = !(input.valueAsNumber > 0);
+    };
+    input.addEventListener("input", updateActionAvailability);
     [
       ["default", "Use global default"],
       ["none", "No action"],
@@ -898,6 +902,7 @@ function renderCapList(profiles, caps = {}, capActionDefault = "none", capAction
       actionSelect.append(option);
     });
     actionSelect.value = capActions[profile.id] ?? "default";
+    updateActionAvailability();
     row.append(name, inputWrap, actionSelect);
     list.append(row);
   });

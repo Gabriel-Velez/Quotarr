@@ -58,15 +58,17 @@ Sign in with the Jellyfin username and password associated with your Seerr accou
 
 Only Seerr administrators can access Settings. Other signed-in users can view the Overview and request history.
 
-Set a storage cap per profile and choose a global action for full-cap users: remove request access, disable auto-approval, or remove 4K request access. Each profile can override the default or choose no action. Quotarr restores the affected Seerr permissions when usage drops below the cap or the action no longer applies; Seerr administrators are never restricted.
-
-| Settings tab       | Screenshot                                                                                                |
-| ------------------ | --------------------------------------------------------------------------------------------------------- |
-| Connections & caps | <img src="docs/screenshots/settings.png" alt="Connections and storage caps with action options expanded" width="320"> |
+| Settings tab       | Screenshot                                                                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| Connections & caps | <img src="docs/screenshots/settings.png" alt="Connections and storage caps with action options expanded" width="320">          |
 | Notifications      | <img src="docs/screenshots/settings-notifications.png" alt="Notification settings with provider choices expanded" width="320"> |
-| Reassign media     | <img src="docs/screenshots/settings-reassign.png" alt="Reassign media" width="320">                       |
-| Delete media       | <img src="docs/screenshots/settings-delete.png" alt="Delete media" width="320">                           |
-| Updates            | <img src="docs/screenshots/settings-updates.png" alt="Updates" width="320">                               |
+| Reassign media     | <img src="docs/screenshots/settings-reassign.png" alt="Reassign media" width="320">                                            |
+| Delete media       | <img src="docs/screenshots/settings-delete.png" alt="Delete media" width="320">                                                |
+| Updates            | <img src="docs/screenshots/settings-updates.png" alt="Updates" width="320">                                                    |
+
+### Storage
+
+Set a storage cap per profile and choose a global action for full-cap users: remove request access, disable auto-approval, or remove 4K request access. Each profile can override the default or choose no action. Quotarr restores the affected Seerr permissions when usage drops below the cap or the action no longer applies; Seerr administrators are never restricted.
 
 ### Updates
 
