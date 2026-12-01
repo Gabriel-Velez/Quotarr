@@ -565,6 +565,7 @@ function makeProfileCard(profile, data) {
   const fill = document.createElement("div");
   fill.className = `progress-fill ${capBytes && total > capBytes ? "over-cap" : ""}`;
   fill.style.width = `${percent}%`;
+  fill.dataset.percent = String(percent);
   progress.append(fill);
   const progressText = document.createElement("span");
   progressText.textContent = capBytes
@@ -800,6 +801,14 @@ function renderDashboard(data) {
   if (state.user?.isAdmin) renderCapList(data.profiles, data.caps);
   if (state.user?.isAdmin) renderReassignList();
   if (state.user?.isAdmin) renderDeleteList();
+  updateProgressThresholdColors();
+}
+
+function updateProgressThresholdColors() {
+  const threshold = Number(state.settings?.notifications?.thresholdPercent) || 80;
+  document.querySelectorAll(".progress-fill[data-percent]").forEach((fill) => {
+    fill.classList.toggle("threshold-alert", Number(fill.dataset.percent) >= threshold);
+  });
 }
 
 async function refreshDashboard(showErrors = true) {
@@ -949,6 +958,7 @@ async function saveSettings(sync) {
         notifications: notificationSettingsFromForm(),
       }),
     });
+    updateProgressThresholdColors();
     ["seerr", "radarr", "sonarr"].forEach((name) => {
       byId(`${name}-key`).value = "";
       const configured = state.settings.services[name].configured;

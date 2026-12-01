@@ -402,6 +402,9 @@ h1 {
   background: var(--accent);
   transition: width 0.3s;
 }
+.progress-fill.threshold-alert {
+  background: #f5bc76;
+}
 .progress-fill.over-cap {
   background: var(--danger);
 }
