@@ -1,24 +1,53 @@
 # Quotarr
 
-A self-hosted dashboard that groups Radarr movies and Sonarr series by their Seerr requester, with Jellyfin sign-in, persistent manual reassignment, request history, and per-profile storage caps.
+Quotarr lets you finally see how much storage space every user on your Seerr server is taking up. It's a self-hosted web dashboard that tracks per-user disk usage by combining live request history from Seerr with actual file sizes from Radarr and Sonarr.
 
-## Screenshots
+## Preview
 
-NOTE: These screenshots use anonymized sample data.
-When run it will be populated with actual movie and series images
+<p><img src="docs/screenshots/preview.png" alt="Quotarr overview with an expanded request history" width="1500"></p>
 
-![Quotarr storage overview](docs/screenshots/dashboard.png)
+Screenshots use anonymized demo data and public-domain movie posters.
 
-![Quotarr settings](docs/screenshots/settings.png)
+<small>
 
-## Run locally
+Movie posters are from Wikimedia Commons and marked public domain on their file pages:
+[Robin Hood](https://commons.wikimedia.org/wiki/File:Douglas_Fairbanks_Robin_Hood_1922_film_poster.jpg),
+[Metropolis](https://commons.wikimedia.org/wiki/File:Boris_Bilinski_%281900-1948%29_Plakat_f%C3%BCr_den_Film_Metropolis_%281%29.jpg),
+[The Phantom of the Opera](https://commons.wikimedia.org/wiki/File:Phantom_of_the_opera_1925_poster.jpg),
+[The Kid](https://commons.wikimedia.org/wiki/File:The_Kid_%281921%29_poster.jpg),
+[Safety Last!](https://commons.wikimedia.org/wiki/File:Safety_last_poster.jpg),
+[Sunrise: A Song of Two Humans](https://commons.wikimedia.org/wiki/File:Sunrise_%28Fox%2C_1927%29_Window_Card.jpg), and
+[The Cabinet of Dr. Caligari](https://commons.wikimedia.org/wiki/File:The_Cabinet_of_Doctor_Caligari_Movie_poster.jpg),
+[The Lost World](https://commons.wikimedia.org/wiki/File:The_Lost_World_%281925%29_-_film_poster.jpg),
+[The Hunchback of Notre Dame](https://commons.wikimedia.org/wiki/File:The_Hunchback_of_Notre_Dame_-_poster_1923.jpg),
+[The Gold Rush](https://commons.wikimedia.org/wiki/File:Gold_rush_poster.jpg),
+[The General](https://commons.wikimedia.org/wiki/File:Buster_Keaton_in_The_General%3B_poster.jpg),
+[The Cameraman](https://commons.wikimedia.org/wiki/File:The_Cameraman_%28Keaton%29_poster.jpg),
+[The Air Circus](https://commons.wikimedia.org/wiki/File:Air_Circus_poster.jpg),
+[The Lodger](https://commons.wikimedia.org/wiki/File:The_Lodger_%281927_film_poster%29.jpg),
+[The Big Parade](https://commons.wikimedia.org/wiki/File:THE_BIG_PARADE_poster.jpg),
+[The Black Pirate](https://commons.wikimedia.org/wiki/File:Black_Pirate_Poster.jpg),
+[Tillie's Punctured Romance](https://commons.wikimedia.org/wiki/File:Poster_-_Tillie%27s_Punctured_Romance_%281928%29_01.jpg), and
+[The Freshman](https://commons.wikimedia.org/wiki/File:Poster_-_Freshman%2C_The_%281925%29_01.jpg).
+</small>
 
-1. Install Node.js 20 or newer.
-2. From this folder, run `npm start`.
-3. Open [http://127.0.0.1:4173](http://127.0.0.1:4173).
-4. Open **Settings**, enter each service's base URL and API key, then choose **Save & sync profiles**.
+## Login
 
-The app binds to `127.0.0.1` by default. Set `PORT` to change the port. Use the Jellyfin username and password associated with a Seerr account to sign in. Quotarr verifies the login through Seerr and keeps the Seerr session in memory; passwords are not stored. Seerr's admin permission is required for Settings and reassignment; other signed-in users can view the overview and request history. Sessions expire after 12 hours or when the app restarts.
+Sign in with the Jellyfin username and password associated with your Seerr account. Quotarr verifies your login through Seerr and does not store your password. Your session remains in memory for up to 12 hours, or until Quotarr restarts.
+
+<p><img src="docs/screenshots/login.png" alt="Quotarr login screen" width="500"></p>
+
+## Settings
+
+Only Seerr administrators can access Settings. Other signed-in users can view the Overview and request history.
+
+| Settings tab       | Screenshot                                                                                                |
+| ------------------ | --------------------------------------------------------------------------------------------------------- |
+| Connections & caps | <img src="docs/screenshots/settings.png" alt="Connections and storage caps" width="320">                  |
+| Notifications      | <img src="docs/screenshots/settings-notifications.png" alt="Notification rules and services" width="320"> |
+| Reassign media     | <img src="docs/screenshots/settings-reassign.png" alt="Reassign media" width="320">                       |
+| Delete media       | <img src="docs/screenshots/settings-delete.png" alt="Delete media" width="320">                           |
+| Updates            | <img src="docs/screenshots/settings-updates.png" alt="Updates" width="320">                               |
 
 ## Run with Docker
 
@@ -28,13 +57,18 @@ The app binds to `127.0.0.1` by default. Set `PORT` to change the port. Use the 
 
 Compose keeps settings and API keys in the persistent `quotarr-data` volume. Use `docker compose down` to stop the app; the volume is preserved. The published port binds to `127.0.0.1` by default. Configure Seerr, Radarr, and Sonarr with addresses reachable from inside the container (for example, `host.docker.internal` for services running on the Docker host). For trusted LAN access, set `QUOTARR_BIND_ADDRESS=0.0.0.0` and `ALLOWED_HOSTS` to the exact hostnames or IP addresses you will use in a `.env` file beside `compose.yaml`. Do not expose the app directly to the internet; use a trusted VPN or HTTPS reverse proxy for remote access.
 
+## Run locally
+
+1. Install Node.js 20 or newer.
+2. From this folder, run `npm start`.
+3. Open [http://127.0.0.1:4173](http://127.0.0.1:4173).
+4. Open **Settings**, enter each service's base URL and API key, then choose **Save & sync profiles**.
+
+The app binds to `127.0.0.1` by default. Set `PORT` to change the port.
+
 ## Updates
 
 Administrators can use **Settings → Updates → Check for updates** to compare the installed app files with GitHub's latest source. If they match, Quotarr reports that it is up to date; otherwise, it shows the latest commit and update command for the installation type. This is a check only; it does not download files or restart the app. Stop Quotarr before updating. For an npm installation, run `git pull`, `npm install`, and `npm start`. For Docker, run `git pull` and `docker compose up -d --build`; the existing data volume and settings are preserved.
-
-## Versioning
-
-Each push to `main` automatically increments the patch version in `package.json` and `package-lock.json`, creates a matching `v` tag, and pushes a version commit. Existing `main` commits are tagged without rewriting history: development commits use sequential `v0.0.x` tags, and the current `1.0.0` commit is tagged `v1.0.0`. The workflow requires GitHub Actions to have permission to write repository contents.
 
 ## Service setup
 
