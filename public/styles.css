@@ -44,13 +44,13 @@ button {
   gap: 30px;
 }
 .topbar::before {
-  position: absolute;
+  position: fixed;
   z-index: -1;
   top: 0;
-  bottom: 0;
-  left: 50%;
-  width: 100vw;
-  transform: translateX(-50%);
+  right: 0;
+  left: 0;
+  width: auto;
+  height: inherit;
   background: var(--page);
   border-bottom: 1px solid rgba(138, 158, 183, 0.16);
   content: "";
@@ -1122,9 +1122,26 @@ input::placeholder {
   gap: 14px;
 }
 .settings-actions {
+  position: fixed;
+  z-index: 20;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
+  min-height: 72px;
   justify-content: flex-end;
+  align-items: center;
   gap: 10px;
+  padding: 12px max(38px, calc((100vw - 1230px) / 2 + 38px))
+    calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid rgba(99, 117, 140, 0.24);
+  background: rgba(12, 17, 27, 0.96);
+  box-shadow: 0 -12px 24px rgba(0, 0, 0, 0.2);
+  backdrop-filter: blur(12px);
+}
+.settings-layout,
+#settings-notifications {
+  padding-bottom: 88px;
 }
 .settings-actions .button {
   min-width: 190px;
@@ -1496,6 +1513,10 @@ footer span {
   .app-shell {
     padding: 0 22px;
   }
+  .settings-actions {
+    padding-right: max(22px, calc((100vw - 1230px) / 2 + 22px));
+    padding-left: max(22px, calc((100vw - 1230px) / 2 + 22px));
+  }
   .bulk-reassign-toolbar {
     grid-template-columns: max-content max-content minmax(0, 1fr);
   }
@@ -1527,6 +1548,13 @@ footer span {
 @media (max-width: 600px) {
   .app-shell {
     padding: 0 15px;
+  }
+  .settings-layout,
+  #settings-notifications {
+    padding-bottom: 148px;
+  }
+  .settings-actions {
+    padding: 10px 15px calc(10px + env(safe-area-inset-bottom));
   }
   .cap-action-default {
     grid-template-columns: 1fr;
