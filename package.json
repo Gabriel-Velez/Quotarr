@@ -1,6 +1,6 @@
 {
   "name": "quotarr",
-  "version": "1.0.13",
+  "version": "1.0.14",
   "private": true,
   "description": "A self-hosted dashboard for tracking media storage by Seerr requester",
   "scripts": {
