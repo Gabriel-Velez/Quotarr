@@ -110,6 +110,63 @@ class HttpError extends Error {
   }
 }
 
+function recoveryPasswordRecord() {
+  const record = settings.recoveryPassword;
+  if (!record || record.algorithm !== 'scrypt' || typeof record.salt !== 'string' || typeof record.hash !== 'string') {
+    return null;
+  }
+  if (!/^[A-Za-z0-9_-]+$/.test(record.salt) || !/^[A-Za-z0-9_-]+$/.test(record.hash)) return null;
+  if (record.salt.length !== 22 || record.hash.length !== 86) return null;
+  const salt = Buffer.from(record.salt, 'base64url');
+  const hash = Buffer.from(record.hash, 'base64url');
+  return salt.length === 16 && hash.length === 64
+    && salt.toString('base64url') === record.salt
+    && hash.toString('base64url') === record.hash
+    ? { salt, hash }
+    : null;
+}
+
+function isRecoveryPasswordConfigured() {
+  return Boolean(recoveryPasswordRecord());
+}
+
+function deriveRecoveryHash(password, salt) {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, 64, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }, (error, key) => {
+      if (error) reject(error);
+      else resolve(key);
+    });
+  });
+}
+
+async function setRecoveryPassword(request) {
+  const body = await readJson(request);
+  const password = typeof body?.password === 'string' ? body.password : '';
+  if (password.length < 12 || password.length > 1024) {
+    throw new Error('Recovery password must contain between 12 and 1,024 characters.');
+  }
+  const salt = crypto.randomBytes(16);
+  const hash = await deriveRecoveryHash(password, salt);
+  const nextSettings = {
+    ...settings,
+    recoveryPassword: {
+      algorithm: 'scrypt',
+      salt: salt.toString('base64url'),
+      hash: hash.toString('base64url'),
+    },
+  };
+  await saveSettings(nextSettings);
+  settings = nextSettings;
+  return safeSettings();
+}
+
+async function verifyRecoveryPassword(password) {
+  const record = recoveryPasswordRecord();
+  if (!record || typeof password !== 'string' || !password || password.length > 1024) return false;
+  const candidate = await deriveRecoveryHash(password, record.salt);
+  return crypto.timingSafeEqual(candidate, record.hash);
+}
+
 function normalizeProviderInstances(id, savedValue) {
   const isProvider = (value) => value && typeof value === 'object' && !Array.isArray(value);
   const hasSavedValues = isProvider(savedValue) && Object.entries(savedValue).some(([key, value]) => {
@@ -293,6 +350,7 @@ function safeSettings() {
     capActions: settings.capActions,
     pageSize: settings.pageSize,
     seerrPollingIntervalMinutes: settings.seerrPollingIntervalMinutes,
+    recoveryPasswordConfigured: isRecoveryPasswordConfigured(),
     notifications: {
       enabled: settings.notifications.enabled,
       thresholdPercent: settings.notifications.thresholdPercent,
@@ -696,6 +754,39 @@ async function testInitialServiceConnection(request) {
     definition.path,
     definition.isValidResponse,
   );
+  return { ok: true };
+}
+
+async function repairSeerrConnection(request) {
+  if (!isRecoveryPasswordConfigured()) {
+    throw new HttpError(409, 'A Seerr recovery password has not been configured.');
+  }
+  checkLoginRateLimit(request);
+  const body = await readJson(request);
+  if (!(await verifyRecoveryPassword(body?.password))) {
+    throw new HttpError(401, 'The recovery password is incorrect.');
+  }
+
+  const url = validateUrl(String(body.url || '').trim(), 'Seerr');
+  const apiKey = String(body.apiKey || '').trim();
+  if (!url || !apiKey || apiKey.length > 4096) {
+    throw new Error('Enter the Seerr URL and API key to repair the connection.');
+  }
+  const definition = INITIAL_SERVICE_DEFINITIONS.seerr;
+  await validateInitialService('Seerr', url, apiKey, definition.path, definition.isValidResponse);
+
+  const nextSettings = {
+    ...settings,
+    services: {
+      ...settings.services,
+      seerr: { url, apiKey },
+    },
+  };
+  await saveSettings(nextSettings);
+  settings = nextSettings;
+  configureSeerrRequestPolling();
+  sessions.clear();
+  loginAttempts.delete(request.socket.remoteAddress || 'unknown');
   return { ok: true };
 }
 
@@ -1859,6 +1950,7 @@ const server = http.createServer(async (request, response) => {
     if (request.method === 'GET' && url.pathname === '/api/setup-status') {
       return jsonResponse(response, 200, {
         configured: areServicesConfigured(),
+        recoveryPasswordConfigured: isRecoveryPasswordConfigured(),
         setupFlowAvailable: Boolean(activeSetupFlowId(request)),
       });
     }
@@ -1876,6 +1968,10 @@ const server = http.createServer(async (request, response) => {
       requireSetupFlow(request);
       return jsonResponse(response, 200, await saveClientSettings(request));
     }
+    if (request.method === 'POST' && url.pathname === '/api/setup-onboarding/recovery-password') {
+      requireSetupFlow(request);
+      return jsonResponse(response, 200, await setRecoveryPassword(request));
+    }
     if (request.method === 'POST' && url.pathname === '/api/setup-onboarding/notifications/test') {
       requireSetupFlow(request);
       await sendTestNotification(request);
@@ -1883,10 +1979,19 @@ const server = http.createServer(async (request, response) => {
     }
     if (request.method === 'POST' && url.pathname === '/api/setup-onboarding/complete') {
       requireSetupFlow(request);
+      if (!isRecoveryPasswordConfigured()) {
+        throw new HttpError(400, 'Create a Seerr recovery password before completing setup.');
+      }
       await clearSetupFlowState(response);
       return jsonResponse(response, 200, { ok: true });
     }
+    if (request.method === 'POST' && url.pathname === '/api/recover-seerr') {
+      return jsonResponse(response, 200, await repairSeerrConnection(request));
+    }
     if (request.method === 'POST' && url.pathname === '/api/login') {
+      if (activeSetupFlowId(request) && !isRecoveryPasswordConfigured()) {
+        throw new HttpError(400, 'Create a Seerr recovery password before signing in.');
+      }
       const user = await signInWithJellyfin(request, response);
       if (activeSetupFlowId(request)) await clearSetupFlowState();
       return jsonResponse(response, 200, { authenticated: true, user });
@@ -1909,6 +2014,10 @@ const server = http.createServer(async (request, response) => {
     if (request.method === 'POST' && url.pathname === '/api/settings') {
       requireAdmin(session);
       return jsonResponse(response, 200, await saveClientSettings(request));
+    }
+    if (request.method === 'POST' && url.pathname === '/api/settings/recovery-password') {
+      requireAdmin(session);
+      return jsonResponse(response, 200, await setRecoveryPassword(request));
     }
     if (request.method === 'POST' && url.pathname === '/api/services/test') {
       requireAdmin(session);

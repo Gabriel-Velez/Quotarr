@@ -19,6 +19,7 @@ const state = {
   deleteConfirm: false,
   deletedItems: [],
   onboardingStep: 0,
+  recoveryPasswordConfigured: false,
   notificationTouchPress: null,
   notificationPointerPress: null,
 };
@@ -309,6 +310,7 @@ async function api(url, options = {}) {
   }
   if (!response.ok) {
     if (response.status === 401 && url !== "/api/login" && url !== "/api/session"
+      && url !== "/api/recover-seerr"
       && !url.startsWith("/api/setup-onboarding")) {
       showLogin("Your Seerr sign-in expired. Sign in again to continue.");
     }
@@ -410,7 +412,12 @@ function showLogin(message = "") {
   byId("mobile-menu-toggle").hidden = true;
   byId("settings-tab").hidden = true;
   setView("login");
+  byId("login-form").hidden = false;
+  byId("show-seerr-recovery").hidden = !state.recoveryPasswordConfigured;
+  byId("seerr-recovery-form").hidden = true;
+  byId("seerr-recovery-form").reset();
   showNotice(byId("login-notice"), message);
+  showNotice(byId("seerr-recovery-notice"), "");
   showNotice(byId("update-notice"), "");
 }
 
@@ -439,6 +446,11 @@ async function enterApp(user) {
 
 const ONBOARDING_STEPS = [
   {
+    title: "Create a Seerr recovery password",
+    description:
+      "This separate password lets you repair Seerr's URL and API key from the sign-in screen if Seerr becomes unreachable. It is required for setup and can be changed later in Settings.",
+  },
+  {
     title: "Set storage caps",
     description:
       "Choose storage allowances and what happens when a profile reaches its cap. You can skip this page and change these settings later in Settings.",
@@ -452,8 +464,9 @@ const ONBOARDING_STEPS = [
 
 async function startPreLoginOnboarding() {
   await loadSettings("/api/setup-onboarding");
+  state.recoveryPasswordConfigured = state.settings.recoveryPasswordConfigured === true;
   moveOnboardingSections();
-  state.onboardingStep = 0;
+  state.onboardingStep = state.recoveryPasswordConfigured ? 1 : 0;
   setView("onboarding");
   renderOnboardingStep();
   byId("onboarding-dialog").showModal();
@@ -485,16 +498,48 @@ function restoreOnboardingSections() {
 }
 
 function renderOnboardingStep() {
+  const firstStep = state.recoveryPasswordConfigured ? 1 : 0;
   byId("onboarding-progress").textContent =
-    `Step ${state.onboardingStep + 1} of ${ONBOARDING_STEPS.length}`;
+    `Step ${state.onboardingStep - firstStep + 1} of ${ONBOARDING_STEPS.length - firstStep}`;
   byId("onboarding-title").textContent = ONBOARDING_STEPS[state.onboardingStep].title;
   byId("onboarding-description").textContent =
     ONBOARDING_STEPS[state.onboardingStep].description;
-  byId("onboarding-cap-page").hidden = state.onboardingStep !== 0;
-  byId("onboarding-notifications-page").hidden = state.onboardingStep !== 1;
-  byId("onboarding-next").textContent =
-    state.onboardingStep === 0 ? "Save & continue" : "Save & finish";
+  byId("onboarding-recovery-page").hidden = state.onboardingStep !== 0;
+  byId("onboarding-cap-page").hidden = state.onboardingStep !== 1;
+  byId("onboarding-notifications-page").hidden = state.onboardingStep !== 2;
+  byId("onboarding-skip").hidden = state.onboardingStep === 0;
+  byId("onboarding-next").textContent = state.onboardingStep === 0
+    ? "Create password & continue"
+    : state.onboardingStep === 2 ? "Save & finish" : "Save & continue";
   showNotice(byId("onboarding-notice"), "");
+}
+
+async function saveRecoveryPassword(endpoint, passwordInput, confirmInput, notice) {
+  const password = passwordInput.value;
+  if (password.length < 12 || password.length > 1024) {
+    showNotice(notice, "Recovery password must contain between 12 and 1,024 characters.");
+    return false;
+  }
+  if (password !== confirmInput.value) {
+    showNotice(notice, "The recovery passwords do not match.");
+    return false;
+  }
+  try {
+    state.settings = await api(endpoint, {
+      method: "POST",
+      body: JSON.stringify({ password }),
+    });
+    state.recoveryPasswordConfigured = true;
+    passwordInput.value = "";
+    confirmInput.value = "";
+    byId("recovery-password-status").textContent = "Configured";
+    byId("recovery-password-status").classList.add("configured");
+    showNotice(notice, "Recovery password saved.", "success");
+    return true;
+  } catch (error) {
+    showNotice(notice, error.message);
+    return false;
+  }
 }
 
 async function finishOnboarding() {
@@ -510,14 +555,15 @@ async function finishOnboarding() {
 }
 
 async function skipOnboardingStep() {
-  if (state.onboardingStep === 0) {
+  if (state.onboardingStep === 0) return;
+  if (state.onboardingStep === 1) {
     try {
       await loadSettings("/api/setup-onboarding");
     } catch (error) {
       showNotice(byId("onboarding-notice"), error.message);
       return;
     }
-    state.onboardingStep = 1;
+    state.onboardingStep = 2;
     renderOnboardingStep();
   } else {
     await finishOnboarding();
@@ -1074,6 +1120,11 @@ function notificationSettingsFromForm() {
 async function loadSettings(endpoint = "/api/settings") {
   const result = await api(endpoint);
   state.settings = result.settings || result;
+  state.recoveryPasswordConfigured = state.settings.recoveryPasswordConfigured === true;
+  byId("recovery-password-status").textContent = state.recoveryPasswordConfigured
+    ? "Configured"
+    : "Not configured";
+  byId("recovery-password-status").classList.toggle("configured", state.recoveryPasswordConfigured);
   ["seerr", "radarr", "sonarr"].forEach((name) => {
     const service = state.settings.services[name];
     byId(`${name}-url`).value = service.url || "";
@@ -1915,6 +1966,7 @@ document.querySelectorAll(".tab").forEach((tab) =>
 
 function setSettingsSection(section) {
   byId("settings-connections").hidden = section !== "connections";
+  byId("settings-recovery").hidden = section !== "recovery";
   byId("settings-notifications").hidden = section !== "notifications";
   byId("settings-reassign").hidden = section !== "reassign";
   byId("settings-delete").hidden = section !== "delete";
@@ -2045,6 +2097,7 @@ byId("settings-form").addEventListener("submit", (event) => {
   event.preventDefault();
   saveSettings(false);
 });
+byId("save-recovery-settings").addEventListener("click", () => saveSettings(false));
 byId("sync-settings").addEventListener("click", () => saveSettings(true));
 byId("save-notifications").addEventListener("click", () => saveSettings(false));
 byId("notification-enabled").addEventListener("change", updateNotificationSettingsEnabled);
@@ -2158,6 +2211,56 @@ byId("login-form").addEventListener("submit", async (event) => {
     button.disabled = false;
   }
 });
+byId("show-seerr-recovery").addEventListener("click", () => {
+  byId("login-form").hidden = true;
+  byId("show-seerr-recovery").hidden = true;
+  byId("seerr-recovery-form").hidden = false;
+  byId("login-recovery-password").focus();
+});
+byId("cancel-seerr-recovery").addEventListener("click", () => {
+  byId("seerr-recovery-form").reset();
+  byId("seerr-recovery-form").hidden = true;
+  byId("login-form").hidden = false;
+  byId("show-seerr-recovery").hidden = !state.recoveryPasswordConfigured;
+  showNotice(byId("seerr-recovery-notice"), "");
+});
+byId("seerr-recovery-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = byId("repair-seerr-button");
+  button.disabled = true;
+  showNotice(byId("seerr-recovery-notice"), "");
+  try {
+    await api("/api/recover-seerr", {
+      method: "POST",
+      body: JSON.stringify({
+        password: byId("login-recovery-password").value,
+        url: byId("recovery-seerr-url").value.trim(),
+        apiKey: byId("recovery-seerr-key").value.trim(),
+      }),
+    });
+    byId("seerr-recovery-form").reset();
+    byId("seerr-recovery-form").hidden = true;
+    byId("login-form").hidden = false;
+    byId("show-seerr-recovery").hidden = false;
+    showNotice(byId("login-notice"), "Seerr connection updated. You can now sign in.");
+  } catch (error) {
+    showNotice(byId("seerr-recovery-notice"), error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+byId("save-recovery-password").addEventListener("click", async () => {
+  const button = byId("save-recovery-password");
+  button.disabled = true;
+  showNotice(byId("settings-notice"), "");
+  await saveRecoveryPassword(
+    "/api/settings/recovery-password",
+    byId("settings-recovery-password"),
+    byId("settings-recovery-confirm"),
+    byId("settings-notice"),
+  );
+  button.disabled = false;
+});
 byId("setup-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = byId("setup-button");
@@ -2262,9 +2365,19 @@ byId("onboarding-next").addEventListener("click", async () => {
   next.disabled = true;
   skip.disabled = true;
   try {
-    if (!(await saveSettings(false, byId("onboarding-notice")))) return;
     if (state.onboardingStep === 0) {
+      if (!(await saveRecoveryPassword(
+        "/api/setup-onboarding/recovery-password",
+        byId("setup-recovery-password"),
+        byId("setup-recovery-confirm"),
+        byId("onboarding-notice"),
+      ))) return;
       state.onboardingStep = 1;
+      renderOnboardingStep();
+    } else if (!(await saveSettings(false, byId("onboarding-notice")))) {
+      return;
+    } else if (state.onboardingStep === 1) {
+      state.onboardingStep = 2;
       renderOnboardingStep();
     } else {
       await finishOnboarding();
@@ -2290,6 +2403,7 @@ byId("logout-button").addEventListener("click", async () => {
 async function initialize() {
   try {
     const setup = await api("/api/setup-status");
+    state.recoveryPasswordConfigured = setup.recoveryPasswordConfigured === true;
     if (!setup.configured) {
       showSetup();
       return;

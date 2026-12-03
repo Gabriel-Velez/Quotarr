@@ -681,6 +681,16 @@ h1 {
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
+.settings-recovery {
+  display: grid;
+  gap: 16px;
+}
+.recovery-password-fields {
+  display: grid;
+  gap: 12px;
+  max-width: 420px;
+  margin-bottom: 16px;
+}
 .settings-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -1514,6 +1524,14 @@ input::placeholder {
 }
 .login-card button {
   margin-top: 18px;
+}
+.recovery-link {
+  display: block;
+  margin: -8vh auto 12vh;
+}
+.recovery-card h2 {
+  margin-bottom: 8px;
+  font-size: 21px;
 }
 .login-footnote {
   margin: 15px 0 0;

@@ -257,6 +257,7 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     assert.match(await (await call('/service-worker.js')).text(), /showNotification/);
     assert.deepEqual(await (await call('/api/setup-status')).json(), {
       configured: false,
+      recoveryPasswordConfigured: false,
       setupFlowAvailable: false,
     });
     const setupServices = {
@@ -275,6 +276,7 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     }
     assert.deepEqual(await (await call('/api/setup-status')).json(), {
       configured: false,
+      recoveryPasswordConfigured: false,
       setupFlowAvailable: false,
     });
     const invalidConnectionTest = await call('/api/setup-test', {
@@ -301,6 +303,7 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     assert.equal(invalidSetup.status, 400);
     assert.deepEqual(await (await call('/api/setup-status')).json(), {
       configured: false,
+      recoveryPasswordConfigured: false,
       setupFlowAvailable: false,
     });
     const invalidArrSetup = await call('/api/setup', {
@@ -317,6 +320,7 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     assert.equal(invalidArrSetup.status, 400);
     assert.deepEqual(await (await call('/api/setup-status')).json(), {
       configured: false,
+      recoveryPasswordConfigured: false,
       setupFlowAvailable: false,
     });
     const setup = await call('/api/setup', {
@@ -339,6 +343,7 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     await appModule.loadSettings();
     assert.deepEqual(await (await call('/api/setup-status', { headers: setupHeaders })).json(), {
       configured: true,
+      recoveryPasswordConfigured: false,
       setupFlowAvailable: true,
     });
     assert.equal((await call('/api/setup-onboarding')).status, 401);
@@ -369,6 +374,36 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     });
     assert.equal(setupSettingsResponse.status, 200);
     assert.equal((await setupSettingsResponse.json()).defaultCategory, 'Pre-login setup');
+    const incompleteSetup = await call('/api/setup-onboarding/complete', {
+      method: 'POST',
+      headers: setupHeaders,
+    });
+    assert.equal(incompleteSetup.status, 400);
+    const loginBeforeRecovery = await call('/api/login', {
+      method: 'POST',
+      headers: { ...setupHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: 'valid-test-password' }),
+    });
+    assert.equal(loginBeforeRecovery.status, 400);
+    const recoveryPassword = 'setup-recovery-passphrase';
+    assert.equal((await call('/api/setup-onboarding/recovery-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: recoveryPassword }),
+    })).status, 401);
+    const setupRecovery = await call('/api/setup-onboarding/recovery-password', {
+      method: 'POST',
+      headers: { ...setupHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: recoveryPassword }),
+    });
+    assert.equal(setupRecovery.status, 200);
+    const setupRecoverySettings = await setupRecovery.json();
+    assert.equal(setupRecoverySettings.recoveryPasswordConfigured, true);
+    assert.equal(JSON.stringify(setupRecoverySettings).includes(recoveryPassword), false);
+    assert.equal(JSON.stringify(setupRecoverySettings).includes('"hash"'), false);
+    const savedRecovery = JSON.parse(await fs.readFile(path.join(dataDir, 'settings.json'), 'utf8'));
+    assert.equal(savedRecovery.recoveryPassword.algorithm, 'scrypt');
+    assert.notEqual(savedRecovery.recoveryPassword.hash, recoveryPassword);
     await call('/api/setup-onboarding', {
       method: 'POST',
       headers: { ...setupHeaders, 'Content-Type': 'application/json' },
@@ -400,7 +435,50 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     assert.equal((await call('/api/setup-onboarding', { headers: setupHeaders })).status, 401);
     assert.deepEqual(await (await call('/api/setup-status')).json(), {
       configured: true,
+      recoveryPasswordConfigured: true,
       setupFlowAvailable: false,
+    });
+    const wrongRecoveryPassword = await call('/api/recover-seerr', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        password: 'incorrect-recovery-passphrase',
+        url: seerrUrl,
+        apiKey: 'test-seerr-key',
+      }),
+    });
+    assert.equal(wrongRecoveryPassword.status, 401);
+    const invalidRecoveredSeerr = await call('/api/recover-seerr', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        password: recoveryPassword,
+        url: seerrUrl,
+        apiKey: 'invalid-test-key',
+      }),
+    });
+    assert.equal(invalidRecoveredSeerr.status, 400);
+    const unchangedAfterFailedRecovery = JSON.parse(await fs.readFile(path.join(dataDir, 'settings.json'), 'utf8'));
+    assert.deepEqual(unchangedAfterFailedRecovery.services.seerr, {
+      url: seerrUrl,
+      apiKey: 'test-seerr-key',
+    });
+    const recoveredSeerr = await call('/api/recover-seerr', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        password: recoveryPassword,
+        url: seerrUrl,
+        apiKey: 'test-seerr-key',
+      }),
+    });
+    assert.equal(recoveredSeerr.status, 200);
+    assert.deepEqual(await recoveredSeerr.json(), { ok: true });
+    const recoveredSettings = JSON.parse(await fs.readFile(path.join(dataDir, 'settings.json'), 'utf8'));
+    assert.deepEqual(recoveredSettings.services, {
+      seerr: { url: seerrUrl, apiKey: 'test-seerr-key' },
+      radarr: { url: radarrUrl, apiKey: 'test-radarr-key' },
+      sonarr: { url: sonarrUrl, apiKey: 'test-sonarr-key' },
     });
     const login = async (username) => {
       const response = await call('/api/login', {
@@ -420,10 +498,15 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     assert.equal(regular.response.status, 200);
     assert.equal(regular.body.user.isAdmin, false);
     assert.match(regular.response.headers.getSetCookie()[0], /HttpOnly/);
-    const regularHeaders = { Cookie: regular.cookie };
+    let regularHeaders = { Cookie: regular.cookie };
     assert.equal((await call('/api/dashboard', { headers: regularHeaders })).status, 200);
     assert.equal((await call('/api/settings', { headers: regularHeaders })).status, 403);
     assert.equal((await call('/api/update', { headers: regularHeaders })).status, 403);
+    assert.equal((await call('/api/settings/recovery-password', {
+      method: 'POST',
+      headers: { ...regularHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'unauthorized-recovery-passphrase' }),
+    })).status, 403);
     assert.equal((await call('/api/services/test', {
       method: 'POST',
       headers: { ...regularHeaders, 'Content-Type': 'application/json' },
@@ -463,7 +546,41 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     const admin = await login('admin');
     assert.equal(admin.response.status, 200);
     assert.equal(admin.body.user.isAdmin, true);
-    const adminHeaders = { Cookie: admin.cookie };
+    let adminHeaders = { Cookie: admin.cookie };
+    const rotatedRecoveryPassword = 'admin-recovery-passphrase';
+    const rotateRecoveryPassword = await call('/api/settings/recovery-password', {
+      method: 'POST',
+      headers: { ...adminHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: rotatedRecoveryPassword }),
+    });
+    assert.equal(rotateRecoveryPassword.status, 200);
+    assert.equal((await rotateRecoveryPassword.json()).recoveryPasswordConfigured, true);
+    const invalidatedRecoveryPassword = await call('/api/recover-seerr', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        password: recoveryPassword,
+        url: seerrUrl,
+        apiKey: 'test-seerr-key',
+      }),
+    });
+    assert.equal(invalidatedRecoveryPassword.status, 401);
+    const rotatedRecoveryWorks = await call('/api/recover-seerr', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        password: rotatedRecoveryPassword,
+        url: seerrUrl,
+        apiKey: 'test-seerr-key',
+      }),
+    });
+    assert.equal(rotatedRecoveryWorks.status, 200, await rotatedRecoveryWorks.clone().text());
+    const adminAfterRecovery = await login('admin');
+    assert.equal(adminAfterRecovery.response.status, 200);
+    adminHeaders = { Cookie: adminAfterRecovery.cookie };
+    const regularAfterRecovery = await login('regular');
+    assert.equal(regularAfterRecovery.response.status, 200);
+    regularHeaders = { Cookie: regularAfterRecovery.cookie };
     for (const [service, config] of Object.entries({
       seerr: { url: seerrUrl },
       radarr: { url: radarrUrl },

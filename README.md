@@ -45,14 +45,14 @@ Compose keeps settings and API keys in the persistent `quotarr-data` volume. Use
 2. From this folder, run `npm start`.
 3. Open [http://127.0.0.1:4173](http://127.0.0.1:4173).
 4. On first open, enter the URLs and API keys for Seerr, Radarr, and Sonarr.
-5. Optionally set profile caps and notifications, skipping either page as needed.
-6. Sign in with your Jellyfin account. You can change caps and notification settings later in Settings.
+5. Create a Seerr recovery password, then optionally set profile caps and notifications, skipping either optional page as needed.
+6. Sign in with your Jellyfin account. You can change the recovery password, caps, and notification settings later in Settings.
 
 The app binds to `127.0.0.1` by default. Set `PORT` to change the port.
 
 ## Login
 
-On first open, Quotarr guides you through connecting Seerr, Radarr, and Sonarr, then offers storage-cap and notification setup before sign-in. These first-run settings are saved during setup and do not require a Quotarr login; both pages can be skipped and changed later in Settings. Then sign in with the Jellyfin username and password associated with your Seerr account. Quotarr verifies your login through Seerr and does not store your password. Your session remains in memory for up to 12 hours, or until Quotarr restarts.
+On first open, Quotarr guides you through connecting Seerr, Radarr, and Sonarr, creating a required recovery password, then offers storage-cap and notification setup before sign-in. The recovery password is separate from Jellyfin and is stored as a salted scrypt hash. If Seerr becomes unreachable, use it from the sign-in screen to update only Seerr's URL and API key; Quotarr tests the replacement connection before saving it. Existing installations can set or replace the recovery password in Settings. Storage caps and notifications can be skipped and changed later in Settings. Then sign in with the Jellyfin username and password associated with your Seerr account. Quotarr verifies your login through Seerr and does not store your password. Your session remains in memory for up to 12 hours, or until Quotarr restarts.
 
 <p><img src="docs/screenshots/login.png" alt="Quotarr login screen" width="500"></p>
 
