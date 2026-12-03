@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#111827" />
     <title>Quotarr</title>
     <link rel="icon" type="image/png" href="/quotarr.png" />
-    <link rel="stylesheet" href="/styles.css?v=20261203-recovery-settings-tab" />
-    <script src="/app.js?v=20261203-recovery-settings-tab" defer></script>
+    <link rel="stylesheet" href="/styles.css?v=20261203-personal-notifications" />
+    <script src="/app.js?v=20261203-personal-notifications" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -192,7 +192,6 @@
               type="password"
               autocomplete="current-password"
               required
-              maxlength="1024"
             />
             <label for="recovery-seerr-url">New Seerr URL</label>
             <input
@@ -472,8 +471,8 @@
               </div>
               <p class="form-intro">
                 Set or replace a recovery password to repair Seerr's URL and API key from the
-                sign-in screen if its connection stops working. It must be at least 12 characters
-                and is not your Jellyfin password.
+                sign-in screen if its connection stops working. Choose any non-empty password;
+                it is separate from your Jellyfin password.
               </p>
               <p id="recovery-password-status" class="service-status">Not configured</p>
               <div class="recovery-password-fields">
@@ -483,8 +482,6 @@
                     id="settings-recovery-password"
                     type="password"
                     autocomplete="new-password"
-                    minlength="12"
-                    maxlength="1024"
                   />
                 </label>
                 <label class="filter-field" for="settings-recovery-confirm">
@@ -493,8 +490,6 @@
                     id="settings-recovery-confirm"
                     type="password"
                     autocomplete="new-password"
-                    minlength="12"
-                    maxlength="1024"
                   />
                 </label>
               </div>
@@ -537,8 +532,32 @@
           </section>
           <div id="onboarding-notifications-anchor" hidden></div>
           <section id="settings-notifications" class="notification-settings" hidden>
-            <p class="form-intro onboarding-settings-note">
+            <section id="personal-page-size-panel" class="panel" hidden>
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">YOUR PREFERENCES</p>
+                  <h2>Entries per page</h2>
+                </div>
+              </div>
+              <p class="form-intro">
+                This only changes how many entries you see on your account.
+              </p>
+              <label class="filter-field" for="personal-page-size">
+                Entries per profile page
+                <select id="personal-page-size">
+                  <option value="10">10</option>
+                  <option value="25">25</option>
+                  <option value="50">50</option>
+                  <option value="100">100</option>
+                </select>
+              </label>
+            </section>
+            <p id="onboarding-settings-note" class="form-intro onboarding-settings-note">
               You can change notification settings later in Settings → Notifications.
+            </p>
+            <p id="personal-notification-note" class="form-intro" hidden>
+              These notification services and rules are private to your account. They only receive
+              alerts about your own profile's storage cap.
             </p>
             <label class="notification-global-toggle">
               <input id="notification-enabled" type="checkbox" checked />
@@ -556,7 +575,7 @@
                     <h2>Notification rules</h2>
                   </div>
                 </div>
-                <p class="form-intro">
+                <p id="notification-rules-description" class="form-intro">
                   Quotarr checks each profile's library usage based on your polling rate. Alerts are
                   sent when a profile crosses the threshold or reaches its storage cap. A level
                   alerts once until usage falls below it again.
@@ -788,7 +807,7 @@
             <h3>Create a Seerr recovery password</h3>
             <p class="form-intro">
               If Seerr can't be reached later, this password lets you update only its URL and API
-              key from the sign-in screen. Use at least 12 characters; it is separate from your
+              key from the sign-in screen. Choose any non-empty password; it is separate from your
               Jellyfin password. Store it somewhere safe; it can't be retrieved.
             </p>
             <div class="recovery-password-fields">
@@ -798,8 +817,6 @@
                   id="setup-recovery-password"
                   type="password"
                   autocomplete="new-password"
-                  minlength="12"
-                  maxlength="1024"
                   required
                 />
               </label>
@@ -809,8 +826,6 @@
                   id="setup-recovery-confirm"
                   type="password"
                   autocomplete="new-password"
-                  minlength="12"
-                  maxlength="1024"
                   required
                 />
               </label>

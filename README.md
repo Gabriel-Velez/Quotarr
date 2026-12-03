@@ -52,13 +52,13 @@ The app binds to `127.0.0.1` by default. Set `PORT` to change the port.
 
 ## Login
 
-On first open, Quotarr guides you through connecting Seerr, Radarr, and Sonarr, creating a required recovery password, then offers storage-cap and notification setup before sign-in. The recovery password is separate from Jellyfin and is stored as a salted scrypt hash. If Seerr becomes unreachable, use it from the sign-in screen to update only Seerr's URL and API key; Quotarr tests the replacement connection before saving it. Existing installations can set or replace the recovery password in Settings. Storage caps and notifications can be skipped and changed later in Settings. Then sign in with the Jellyfin username and password associated with your Seerr account. Quotarr verifies your login through Seerr and does not store your password. Your session remains in memory for up to 12 hours, or until Quotarr restarts.
+On first open, Quotarr guides you through connecting Seerr, Radarr, and Sonarr, creating a required non-empty recovery password with no strength or length requirements, then offers storage-cap and notification setup before sign-in. The recovery password is separate from Jellyfin and is stored as a salted scrypt hash. If Seerr becomes unreachable, use it from the sign-in screen to update only Seerr's URL and API key; Quotarr tests the replacement connection before saving it. Existing installations can set or replace the recovery password in Settings. Storage caps and notifications can be skipped and changed later in Settings. Then sign in with the Jellyfin username and password associated with your Seerr account. Quotarr verifies your login through Seerr and does not store your password. Your session remains in memory for up to 12 hours, or until Quotarr restarts.
 
 <p><img src="docs/screenshots/login.png" alt="Quotarr login screen" width="500"></p>
 
 ## Settings
 
-Only Seerr administrators can access Settings. Other signed-in users can view the Overview and request history.
+Seerr administrators can manage app-wide connections, caps, notifications, and media settings. Other signed-in users can open Settings to configure their own notification services and alert threshold, and choose their own entries-per-page preference. Personal preferences are stored separately per Seerr account; personal notification services receive alerts only for that account's profile cap.
 
 | Settings tab       | Screenshot                                                                                                                     |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -81,7 +81,7 @@ Check for new versions in Settings → Updates → Check for updates. This check
 
 ### Notifications & Networking
 
-Configure storage-cap alerts in Settings → Notifications. Quotarr checks usage automatically on your polling schedule and whenever data refreshes, sending alerts at your warning threshold (80% default) and when a profile hits its cap.
+Administrators can configure app-wide storage-cap alerts in Settings → Notifications. Quotarr checks usage automatically on its polling schedule and whenever data refreshes, sending alerts at the warning threshold (80% default) and when a profile hits its cap. Other signed-in users can configure personal notification services and thresholds in Settings → Notifications; those services receive alerts only about the signed-in user's own storage cap.
 
 - Supported Providers: Email (SMTP), Web Push, Discord, Gotify, ntfy.sh, Pushbullet, Pushover, Slack, Telegram, and Webhooks.
 - Security & LAN Access: Quotarr binds to localhost by default. For LAN access, set HOST=0.0.0.0 and list your exact hostnames/IPs in ALLOWED_HOSTS. Use a VPN or HTTPS reverse proxy for remote access rather than exposing the port directly.

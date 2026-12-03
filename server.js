@@ -88,6 +88,7 @@ const DEFAULTS = {
   deletedMedia: {},
   profileOrder: [],
   pageSize: 25,
+  userPreferences: {},
   seerrPollingIntervalMinutes: 1,
   notifications: {
     enabled: true,
@@ -142,8 +143,8 @@ function deriveRecoveryHash(password, salt) {
 async function setRecoveryPassword(request) {
   const body = await readJson(request);
   const password = typeof body?.password === 'string' ? body.password : '';
-  if (password.length < 12 || password.length > 1024) {
-    throw new Error('Recovery password must contain between 12 and 1,024 characters.');
+  if (!password) {
+    throw new Error('Recovery password is required.');
   }
   const salt = crypto.randomBytes(16);
   const hash = await deriveRecoveryHash(password, salt);
@@ -162,7 +163,7 @@ async function setRecoveryPassword(request) {
 
 async function verifyRecoveryPassword(password) {
   const record = recoveryPasswordRecord();
-  if (!record || typeof password !== 'string' || !password || password.length > 1024) return false;
+  if (!record || typeof password !== 'string' || !password) return false;
   const candidate = await deriveRecoveryHash(password, record.salt);
   return crypto.timingSafeEqual(candidate, record.hash);
 }
@@ -200,6 +201,41 @@ function normalizeProviderInstances(id, savedValue) {
     }
     return [instance];
   });
+}
+
+function normalizePersonalNotifications(saved = {}) {
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) saved = {};
+  const alertState = saved.alertState && typeof saved.alertState === 'object' && !Array.isArray(saved.alertState)
+    ? Object.fromEntries(Object.entries(saved.alertState)
+      .filter(([id, state]) => id && id.length <= 100 && Number.isInteger(state) && state >= 0 && state <= 2))
+    : {};
+  return {
+    enabled: typeof saved.enabled === 'boolean' ? saved.enabled : true,
+    thresholdPercent: Number.isInteger(saved.thresholdPercent)
+      && saved.thresholdPercent >= 1
+      && saved.thresholdPercent <= 99
+      ? saved.thresholdPercent
+      : 80,
+    notifyFull: typeof saved.notifyFull === 'boolean' ? saved.notifyFull : true,
+    providers: Object.fromEntries(PROVIDER_IDS.map((id) => [
+      id,
+      normalizeProviderInstances(id, saved.providers?.[id]),
+    ])),
+    alertState,
+  };
+}
+
+function normalizeUserPreferences(saved = {}) {
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {};
+  return Object.fromEntries(Object.entries(saved)
+    .filter(([userId, preference]) =>
+      /^[0-9]{1,100}$/.test(userId) && preference && typeof preference === 'object' && !Array.isArray(preference))
+    .map(([userId, preference]) => [userId, {
+      pageSize: [10, 25, 50, 100].includes(Number(preference.pageSize))
+        ? Number(preference.pageSize)
+        : DEFAULTS.pageSize,
+      notifications: normalizePersonalNotifications(preference.notifications),
+    }]));
 }
 
 async function loadSettings() {
@@ -245,6 +281,7 @@ async function loadSettings() {
         ? [...new Set(saved.profileOrder.map(String).filter((id) => id && id !== 'default' && id.length <= 100))].slice(0, 20000)
         : DEFAULTS.profileOrder,
       pageSize: [10, 25, 50, 100].includes(Number(saved.pageSize)) ? Number(saved.pageSize) : DEFAULTS.pageSize,
+      userPreferences: normalizeUserPreferences(saved.userPreferences),
       seerrPollingIntervalMinutes: Number.isInteger(saved.seerrPollingIntervalMinutes)
         && saved.seerrPollingIntervalMinutes >= 1
         && saved.seerrPollingIntervalMinutes <= 1440
@@ -336,6 +373,64 @@ function saveSettings(next) {
   return write;
 }
 
+function safeNotifications(notifications, webPushPublicKey = settings.notifications.vapidPublicKey) {
+  return {
+    enabled: notifications.enabled,
+    thresholdPercent: notifications.thresholdPercent,
+    notifyFull: notifications.notifyFull,
+    providers: Object.fromEntries(PROVIDER_IDS.map((id) => [
+      id,
+      notifications.providers[id].map((provider) => {
+        const safeProvider = {
+          instanceId: provider.instanceId,
+          enabled: provider.enabled === true,
+          configured: isConfigured(id, provider),
+        };
+        if (id === 'webPush') safeProvider.subscriptionCount = provider.subscriptions?.length || 0;
+        if (id === 'email') {
+          for (const field of ['host', 'port', 'secure', 'from', 'to']) {
+            if (provider[field] !== undefined) safeProvider[field] = provider[field];
+          }
+        }
+        if (id === 'gotify' || id === 'ntfy') {
+          if (provider.url) safeProvider.url = provider.url;
+          if (id === 'ntfy' && provider.topic) safeProvider.topic = provider.topic;
+        }
+        if (id === 'telegram' && provider.chatId) safeProvider.chatId = provider.chatId;
+        return safeProvider;
+      }),
+    ])),
+    webPushPublicKey,
+  };
+}
+
+function getUserPreferences(userId) {
+  return settings.userPreferences[String(userId)] || {
+    pageSize: DEFAULTS.pageSize,
+    notifications: normalizePersonalNotifications(),
+  };
+}
+
+function safeUserPreferences(userId) {
+  const preferences = getUserPreferences(userId);
+  return {
+    pageSize: preferences.pageSize,
+    notifications: safeNotifications(preferences.notifications),
+  };
+}
+
+async function saveUserPreferences(userId, preferences) {
+  const nextSettings = {
+    ...settings,
+    userPreferences: {
+      ...settings.userPreferences,
+      [String(userId)]: preferences,
+    },
+  };
+  await saveSettings(nextSettings);
+  settings = nextSettings;
+}
+
 function safeSettings() {
   return {
     services: Object.fromEntries(
@@ -351,34 +446,7 @@ function safeSettings() {
     pageSize: settings.pageSize,
     seerrPollingIntervalMinutes: settings.seerrPollingIntervalMinutes,
     recoveryPasswordConfigured: isRecoveryPasswordConfigured(),
-    notifications: {
-      enabled: settings.notifications.enabled,
-      thresholdPercent: settings.notifications.thresholdPercent,
-      notifyFull: settings.notifications.notifyFull,
-      providers: Object.fromEntries(PROVIDER_IDS.map((id) => [
-        id,
-        settings.notifications.providers[id].map((provider) => {
-          const safeProvider = {
-            instanceId: provider.instanceId,
-            enabled: provider.enabled === true,
-            configured: isConfigured(id, provider),
-          };
-          if (id === 'webPush') safeProvider.subscriptionCount = provider.subscriptions?.length || 0;
-          if (id === 'email') {
-            for (const field of ['host', 'port', 'secure', 'from', 'to']) {
-              if (provider[field] !== undefined) safeProvider[field] = provider[field];
-            }
-          }
-          if (id === 'gotify' || id === 'ntfy') {
-            if (provider.url) safeProvider.url = provider.url;
-            if (id === 'ntfy' && provider.topic) safeProvider.topic = provider.topic;
-          }
-          if (id === 'telegram' && provider.chatId) safeProvider.chatId = provider.chatId;
-          return safeProvider;
-        }),
-      ])),
-      webPushPublicKey: settings.notifications.vapidPublicKey,
-    },
+    notifications: safeNotifications(settings.notifications),
   };
 }
 
@@ -464,12 +532,63 @@ function validateProviderConfig(id, submitted = {}, saved = {}) {
   return config;
 }
 
+function validateNotificationSettings(submittedNotifications, savedNotifications) {
+  const enabled = typeof submittedNotifications.enabled === 'boolean'
+    ? submittedNotifications.enabled
+    : savedNotifications.enabled;
+  const thresholdPercent = Number(submittedNotifications.thresholdPercent);
+  if (!Number.isInteger(thresholdPercent) || thresholdPercent < 1 || thresholdPercent > 99) {
+    throw new Error('Storage notification threshold must be a whole number between 1 and 99 percent.');
+  }
+  if (typeof submittedNotifications.notifyFull !== 'boolean') {
+    throw new Error('Choose whether to notify when a profile reaches its full storage cap.');
+  }
+  const providers = {};
+  for (const id of PROVIDER_IDS) {
+    const currentInstances = savedNotifications.providers[id];
+    const rawSubmitted = submittedNotifications.providers?.[id];
+    const submittedInstances = Array.isArray(rawSubmitted)
+      ? rawSubmitted
+      : rawSubmitted && typeof rawSubmitted === 'object'
+        ? [{ ...rawSubmitted, instanceId: rawSubmitted.instanceId || currentInstances[0]?.instanceId || crypto.randomUUID() }]
+        : [];
+    if (submittedInstances.length > 25) throw new Error(`Add no more than 25 ${id} notification services.`);
+    const seenInstanceIds = new Set();
+    providers[id] = submittedInstances.map((submittedProvider) => {
+      if (!submittedProvider || typeof submittedProvider !== 'object' || Array.isArray(submittedProvider)) {
+        throw new Error(`The ${id} notification settings are invalid.`);
+      }
+      const instanceId = String(submittedProvider.instanceId || '');
+      if (seenInstanceIds.has(instanceId)) {
+        throw new Error(`The ${id} notification services must have unique instance IDs.`);
+      }
+      seenInstanceIds.add(instanceId);
+      const savedProvider = currentInstances.find((instance) => instance.instanceId === instanceId) || {};
+      const provider = validateProviderConfig(id, submittedProvider, savedProvider);
+      if (id === 'webPush') {
+        provider.subscriptions = savedProvider.subscriptions || [];
+        provider.enabled = provider.enabled && provider.subscriptions.length > 0;
+      }
+      return provider;
+    });
+  }
+  return {
+    ...savedNotifications,
+    enabled,
+    thresholdPercent,
+    notifyFull: submittedNotifications.notifyFull,
+    providers,
+  };
+}
+
 function safeEqualString(value, maximumLength) {
   return typeof value === 'string' && value.length > 0 && value.length <= maximumLength;
 }
 
-async function saveWebPushSubscription(request) {
-  if (!settings.notifications.enabled) {
+async function saveWebPushSubscription(request, userId = null) {
+  const preferences = userId == null ? null : getUserPreferences(userId);
+  const notificationSettings = preferences?.notifications || settings.notifications;
+  if (!notificationSettings.enabled) {
     throw new HttpError(409, 'Enable notifications in Settings before subscribing a browser.');
   }
   const body = await readJson(request);
@@ -487,7 +606,7 @@ async function saveWebPushSubscription(request) {
     || !safeEqualString(keys?.p256dh, 1024) || !safeEqualString(keys?.auth, 1024)) {
     throw new Error('The browser returned an invalid Web Push subscription.');
   }
-  const providers = [...settings.notifications.providers.webPush];
+  const providers = [...notificationSettings.providers.webPush];
   const providerIndex = providers.findIndex((saved) => saved.instanceId === instanceId);
   if (providerIndex < 0) throw new HttpError(404, 'Add and save this Web Push service before subscribing a browser.');
   const provider = providers[providerIndex];
@@ -495,21 +614,30 @@ async function saveWebPushSubscription(request) {
   if (subscriptions.length >= 25) throw new HttpError(400, 'Quotarr supports up to 25 Web Push subscriptions.');
   subscriptions.push({ endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } });
   providers[providerIndex] = { ...provider, enabled: true, subscriptions };
-  const nextProviders = { ...settings.notifications.providers, webPush: providers };
-  settings = { ...settings, notifications: { ...settings.notifications, providers: nextProviders } };
-  await saveSettings(settings);
-  return safeSettings().notifications.providers.webPush.find((entry) => entry.instanceId === instanceId);
+  const nextNotifications = {
+    ...notificationSettings,
+    providers: { ...notificationSettings.providers, webPush: providers },
+  };
+  if (userId == null) {
+    settings = { ...settings, notifications: nextNotifications };
+    await saveSettings(settings);
+  } else {
+    await saveUserPreferences(userId, { ...preferences, notifications: nextNotifications });
+  }
+  return safeNotifications(nextNotifications).providers.webPush.find((entry) => entry.instanceId === instanceId);
 }
 
-async function removeWebPushSubscription(request) {
-  if (!settings.notifications.enabled) {
+async function removeWebPushSubscription(request, userId = null) {
+  const preferences = userId == null ? null : getUserPreferences(userId);
+  const notificationSettings = preferences?.notifications || settings.notifications;
+  if (!notificationSettings.enabled) {
     throw new HttpError(409, 'Enable notifications in Settings before changing Web Push subscriptions.');
   }
   const body = await readJson(request);
   const instanceId = String(body.instanceId || '');
   const endpoint = String(body.endpoint || '');
   if (!safeEqualString(endpoint, 4096)) throw new Error('A valid Web Push endpoint is required.');
-  const providers = [...settings.notifications.providers.webPush];
+  const providers = [...notificationSettings.providers.webPush];
   const providerIndex = providers.findIndex((saved) => saved.instanceId === instanceId);
   if (providerIndex < 0) throw new HttpError(404, 'That Web Push service was not found.');
   const provider = providers[providerIndex];
@@ -521,14 +649,16 @@ async function removeWebPushSubscription(request) {
   };
   const unsubscribeBrowser = !providers.some((entry) =>
     entry.subscriptions?.some((saved) => saved.endpoint === endpoint));
-  settings = {
-    ...settings,
-    notifications: {
-      ...settings.notifications,
-      providers: { ...settings.notifications.providers, webPush: providers },
-    },
+  const nextNotifications = {
+    ...notificationSettings,
+    providers: { ...notificationSettings.providers, webPush: providers },
   };
-  await saveSettings(settings);
+  if (userId == null) {
+    settings = { ...settings, notifications: nextNotifications };
+    await saveSettings(settings);
+  } else {
+    await saveUserPreferences(userId, { ...preferences, notifications: nextNotifications });
+  }
   return { unsubscribeBrowser };
 }
 
@@ -1104,7 +1234,7 @@ async function getCurrentInventory() {
   return { inventory, arrRecords, users };
 }
 
-async function getDashboard(includeDeleted = false) {
+async function getDashboard(includeDeleted = false, pageSize = settings.pageSize) {
   const { inventory, users } = await getCurrentInventory();
   const deletedMedia = settings.deletedMedia || {};
   const deletedKeys = new Set(Object.keys(deletedMedia));
@@ -1139,7 +1269,7 @@ async function getDashboard(includeDeleted = false) {
     ...inventory,
     profiles: defaultProfile ? [...profiles, defaultProfile] : profiles,
     caps: settings.caps,
-    pageSize: settings.pageSize,
+    pageSize,
   };
   if (includeDeleted) dashboard.deletedItems = deletedItems;
   return dashboard;
@@ -1321,53 +1451,7 @@ async function saveClientSettings(request) {
   const pollingIntervalChanged = seerrPollingIntervalMinutes !== settings.seerrPollingIntervalMinutes;
   let notifications = settings.notifications;
   if (body.notifications && typeof body.notifications === 'object') {
-    const submittedNotifications = body.notifications;
-    const enabled = typeof submittedNotifications.enabled === 'boolean'
-      ? submittedNotifications.enabled
-      : settings.notifications.enabled;
-    const thresholdPercent = Number(submittedNotifications.thresholdPercent);
-    if (!Number.isInteger(thresholdPercent) || thresholdPercent < 1 || thresholdPercent > 99) {
-      throw new Error('Storage notification threshold must be a whole number between 1 and 99 percent.');
-    }
-    if (typeof submittedNotifications.notifyFull !== 'boolean') {
-      throw new Error('Choose whether to notify when a profile reaches its full storage cap.');
-    }
-    const providers = {};
-    for (const id of PROVIDER_IDS) {
-      const currentInstances = settings.notifications.providers[id];
-      const rawSubmitted = submittedNotifications.providers?.[id];
-      const submittedInstances = Array.isArray(rawSubmitted)
-        ? rawSubmitted
-        : rawSubmitted && typeof rawSubmitted === 'object'
-          ? [{ ...rawSubmitted, instanceId: rawSubmitted.instanceId || currentInstances[0]?.instanceId || crypto.randomUUID() }]
-          : [];
-      if (submittedInstances.length > 25) throw new Error(`Add no more than 25 ${id} notification services.`);
-      const seenInstanceIds = new Set();
-      providers[id] = submittedInstances.map((submittedProvider) => {
-        if (!submittedProvider || typeof submittedProvider !== 'object' || Array.isArray(submittedProvider)) {
-          throw new Error(`The ${id} notification settings are invalid.`);
-        }
-        const instanceId = String(submittedProvider.instanceId || '');
-        if (seenInstanceIds.has(instanceId)) {
-          throw new Error(`The ${id} notification services must have unique instance IDs.`);
-        }
-        seenInstanceIds.add(instanceId);
-        const savedProvider = currentInstances.find((instance) => instance.instanceId === instanceId) || {};
-        const provider = validateProviderConfig(id, submittedProvider, savedProvider);
-        if (id === 'webPush') {
-          provider.subscriptions = savedProvider.subscriptions || [];
-          provider.enabled = provider.enabled && provider.subscriptions.length > 0;
-        }
-        return provider;
-      });
-    }
-    notifications = {
-      ...notifications,
-      enabled,
-      thresholdPercent,
-      notifyFull: submittedNotifications.notifyFull,
-      providers,
-    };
+    notifications = validateNotificationSettings(body.notifications, notifications);
   }
   settings = {
     ...settings,
@@ -1388,15 +1472,35 @@ async function saveClientSettings(request) {
   return safeSettings();
 }
 
-async function sendTestNotification(request) {
-  if (!settings.notifications.enabled) {
+async function savePersonalSettings(request, userId) {
+  const body = await readJson(request);
+  const pageSize = Number(body.pageSize);
+  if (![10, 25, 50, 100].includes(pageSize)) {
+    throw new Error('Entries per profile page must be 10, 25, 50, or 100.');
+  }
+  const current = getUserPreferences(userId);
+  const notifications = body.notifications && typeof body.notifications === 'object'
+    ? validateNotificationSettings(body.notifications, current.notifications)
+    : current.notifications;
+  await saveUserPreferences(userId, { pageSize, notifications });
+  void checkStorageNotifications(true).catch((error) => {
+    console.error(`Could not check personal storage notifications after settings update: ${error.message}`);
+  });
+  return safeUserPreferences(userId);
+}
+
+async function sendTestNotification(request, userId = null) {
+  const notificationSettings = userId == null
+    ? settings.notifications
+    : getUserPreferences(userId).notifications;
+  if (!notificationSettings.enabled) {
     throw new HttpError(409, 'Enable notifications in Settings before sending a test.');
   }
   const body = await readJson(request);
   const id = String(body.provider || '');
   const instanceId = String(body.instanceId || '');
   if (!PROVIDER_IDS.includes(id)) throw new Error('Choose a supported notification provider.');
-  const provider = settings.notifications.providers[id].find((entry) => entry.instanceId === instanceId);
+  const provider = notificationSettings.providers[id].find((entry) => entry.instanceId === instanceId);
   if (!provider) throw new HttpError(404, `That ${id} notification service was not found.`);
   if (!isConfigured(id, provider)) throw new HttpError(400, `Complete the ${id} notification settings before testing.`);
   try {
@@ -1411,24 +1515,26 @@ async function sendTestNotification(request) {
     if (result?.expiredEndpoints?.length) {
       const expired = new Set(result.expiredEndpoints);
       const subscriptions = provider.subscriptions.filter((subscription) => !expired.has(subscription.endpoint));
-      const providers = [...settings.notifications.providers.webPush];
+      const providers = [...notificationSettings.providers.webPush];
       const providerIndex = providers.findIndex((entry) => entry.instanceId === instanceId);
       providers[providerIndex] = {
         ...provider,
         subscriptions,
         enabled: provider.enabled && subscriptions.length > 0,
       };
-      settings = {
-        ...settings,
-        notifications: {
-          ...settings.notifications,
-          providers: {
-            ...settings.notifications.providers,
-            webPush: providers,
-          },
-        },
+      const updatedNotifications = {
+        ...notificationSettings,
+        providers: { ...notificationSettings.providers, webPush: providers },
       };
-      await saveSettings(settings);
+      if (userId == null) {
+        settings = { ...settings, notifications: updatedNotifications };
+        await saveSettings(settings);
+      } else {
+        await saveUserPreferences(userId, {
+          ...getUserPreferences(userId),
+          notifications: updatedNotifications,
+        });
+      }
     }
     if (result?.delivered === false) {
       throw new Error('No active browser subscription received the Web Push test.');
@@ -1463,12 +1569,12 @@ function checkStorageNotifications(recheckAfterCurrent = false, inventorySnapsho
 }
 
 async function performStorageNotificationCheck(inventorySnapshot) {
-  if (!settings.notifications.enabled) return;
-  const hasEnabledProvider = PROVIDER_IDS.some((id) => {
-    return settings.notifications.providers[id].some((provider) =>
-      provider.enabled && isConfigured(id, provider));
-  });
-  if (!hasEnabledProvider) return;
+  const personalPreferences = Object.entries(settings.userPreferences || {});
+  const hasEnabledProvider = (notifications) => notifications.enabled
+    && PROVIDER_IDS.some((id) => notifications.providers[id].some((provider) =>
+      provider.enabled && isConfigured(id, provider)));
+  if (!hasEnabledProvider(settings.notifications)
+    && !personalPreferences.some(([, preference]) => hasEnabledProvider(preference.notifications))) return;
 
   const inventory = inventorySnapshot?.inventory || inventorySnapshot || (await getCurrentInventory()).inventory;
   const usageByProfile = new Map();
@@ -1479,57 +1585,100 @@ async function performStorageNotificationCheck(inventorySnapshot) {
       (usageByProfile.get(item.profileId) || 0) + item.size,
     ));
 
-  const thresholdPercent = settings.notifications.thresholdPercent;
-  const alertState = { ...(settings.notifications.alertState || {}) };
-  const notifications = [];
-  inventory.profiles.filter((profile) => profile.id !== 'default').forEach((profile) => {
-    const capGb = Number(settings.caps[profile.id]);
-    if (!Number.isFinite(capGb) || capGb <= 0) {
-      delete alertState[profile.id];
-      return;
+  const nextAlertState = { ...(settings.notifications.alertState || {}) };
+  const userPreferences = { ...(settings.userPreferences || {}) };
+
+  if (hasEnabledProvider(settings.notifications)) {
+    const globalNotifications = [];
+    inventory.profiles.filter((profile) => profile.id !== 'default').forEach((profile) => {
+      const capGb = Number(settings.caps[profile.id]);
+      if (!Number.isFinite(capGb) || capGb <= 0) {
+        delete nextAlertState[profile.id];
+        return;
+      }
+      const usedBytes = usageByProfile.get(profile.id) || 0;
+      const percent = usedBytes / (capGb * 1024 ** 3) * 100;
+      const previousState = Number(nextAlertState[profile.id]) || 0;
+      const nextState = settings.notifications.notifyFull && percent >= 100
+        ? 2
+        : percent >= settings.notifications.thresholdPercent ? 1 : 0;
+      if (nextState > previousState) {
+        const full = nextState === 2;
+        const usedGb = usedBytes / 1024 ** 3;
+        globalNotifications.push({
+          profileId: profile.id,
+          previousState,
+          nextState,
+          payload: {
+            title: full
+              ? `${profile.name} reached their storage cap`
+              : `${profile.name} reached ${settings.notifications.thresholdPercent}% of their storage cap`,
+            message: `${profile.name} is using ${usedGb.toFixed(2)} GB of their ${capGb} GB cap (${Math.floor(percent)}%).`,
+            event: full ? 'storage_full' : 'storage_threshold',
+            profile: profile.name,
+            profileId: profile.id,
+            usedGb: Number(usedGb.toFixed(2)),
+            capGb,
+            percent: Number(percent.toFixed(2)),
+          },
+        });
+      } else {
+        nextAlertState[profile.id] = nextState;
+      }
+    });
+
+    for (const notification of globalNotifications) {
+      nextAlertState[notification.profileId] = await deliverNotification(notification.payload)
+        ? notification.nextState
+        : notification.previousState;
     }
-    const usedBytes = usageByProfile.get(profile.id) || 0;
-    const capBytes = capGb * 1024 ** 3;
-    const percent = usedBytes / capBytes * 100;
-    const previousState = Number(alertState[profile.id]) || 0;
-    const nextState = settings.notifications.notifyFull && percent >= 100
+  }
+
+  for (const [userId, preference] of personalPreferences) {
+    const notifications = preference.notifications;
+    if (!hasEnabledProvider(notifications)) continue;
+    const profile = inventory.profiles.find((entry) => entry.id === userId);
+    const alertState = { ...(notifications.alertState || {}) };
+    const capGb = Number(settings.caps[userId]);
+    if (!profile || !Number.isFinite(capGb) || capGb <= 0) {
+      delete alertState[userId];
+      userPreferences[userId] = { ...preference, notifications: { ...notifications, alertState } };
+      continue;
+    }
+    const usedBytes = usageByProfile.get(userId) || 0;
+    const percent = usedBytes / (capGb * 1024 ** 3) * 100;
+    const previousState = Number(alertState[userId]) || 0;
+    const nextState = notifications.notifyFull && percent >= 100
       ? 2
-      : percent >= thresholdPercent ? 1 : 0;
+      : percent >= notifications.thresholdPercent ? 1 : 0;
     if (nextState > previousState) {
       const full = nextState === 2;
       const usedGb = usedBytes / 1024 ** 3;
-      notifications.push({
-        profileId: profile.id,
-        previousState,
-        nextState,
-        payload: {
-          title: full
-            ? `${profile.name} reached their storage cap`
-            : `${profile.name} reached ${thresholdPercent}% of their storage cap`,
-          message: `${profile.name} is using ${usedGb.toFixed(2)} GB of their ${capGb} GB cap (${Math.floor(percent)}%).`,
-          event: full ? 'storage_full' : 'storage_threshold',
-          profile: profile.name,
-          profileId: profile.id,
-          usedGb: Number(usedGb.toFixed(2)),
-          capGb,
-          percent: Number(percent.toFixed(2)),
-        },
-      });
+      const delivered = await deliverNotification({
+        title: full ? 'Your storage cap has been reached' : `Your storage usage reached ${notifications.thresholdPercent}%`,
+        message: `You are using ${usedGb.toFixed(2)} GB of your ${capGb} GB cap (${Math.floor(percent)}%).`,
+        event: full ? 'storage_full' : 'storage_threshold',
+        profile: profile.name,
+        profileId: userId,
+        usedGb: Number(usedGb.toFixed(2)),
+        capGb,
+        percent: Number(percent.toFixed(2)),
+      }, notifications, userId);
+      alertState[userId] = delivered ? nextState : previousState;
     } else {
-      alertState[profile.id] = nextState;
+      alertState[userId] = nextState;
     }
-  });
-
-  for (const notification of notifications) {
-    if (await deliverNotification(notification.payload)) {
-      alertState[notification.profileId] = notification.nextState;
-    } else {
-      alertState[notification.profileId] = notification.previousState;
-    }
+    const currentPreference = settings.userPreferences[userId] || preference;
+    userPreferences[userId] = {
+      ...currentPreference,
+      notifications: { ...currentPreference.notifications, alertState },
+    };
   }
+
   settings = {
     ...settings,
-    notifications: { ...settings.notifications, alertState },
+    notifications: { ...settings.notifications, alertState: nextAlertState },
+    userPreferences,
   };
   await saveSettings(settings);
 }
@@ -1649,10 +1798,10 @@ function scheduleStorageNotificationCheck(reason, inventorySnapshot) {
   });
 }
 
-async function deliverNotification(notification) {
-  if (!settings.notifications.enabled) return false;
+async function deliverNotification(notification, notificationSettings = settings.notifications, userId = null) {
+  if (!notificationSettings.enabled) return false;
   const providers = PROVIDER_IDS.flatMap((id) =>
-    settings.notifications.providers[id]
+    notificationSettings.providers[id]
       .filter((provider) => provider.enabled && isConfigured(id, provider))
       .map((provider) => ({ id, provider })));
   if (providers.some(({ id }) => id === 'webPush')) {
@@ -1663,7 +1812,7 @@ async function deliverNotification(notification) {
   for (const [index, result] of results.entries()) {
     if (result.status === 'fulfilled') {
       if (result.value?.expiredEndpoints?.length) {
-        await removeExpiredWebPushSubscriptions(result.value.expiredEndpoints);
+        await removeExpiredWebPushSubscriptions(result.value.expiredEndpoints, userId);
       }
       if (result.value?.failedCount) {
         console.error(`Web Push delivery failed for ${result.value.failedCount} browser subscription(s).`);
@@ -1676,23 +1825,24 @@ async function deliverNotification(notification) {
     result.status === 'fulfilled' && result.value?.delivered !== false);
 }
 
-async function removeExpiredWebPushSubscriptions(expiredEndpoints) {
+async function removeExpiredWebPushSubscriptions(expiredEndpoints, userId = null) {
   const expired = new Set(expiredEndpoints);
-  const providers = settings.notifications.providers.webPush.map((provider) => {
+  const preferences = userId == null ? null : getUserPreferences(userId);
+  const notificationSettings = preferences?.notifications || settings.notifications;
+  const providers = notificationSettings.providers.webPush.map((provider) => {
     const subscriptions = provider.subscriptions.filter((subscription) => !expired.has(subscription.endpoint));
     return { ...provider, subscriptions, enabled: provider.enabled && subscriptions.length > 0 };
   });
-  settings = {
-    ...settings,
-    notifications: {
-      ...settings.notifications,
-      providers: {
-        ...settings.notifications.providers,
-        webPush: providers,
-      },
-    },
+  const updatedNotifications = {
+    ...notificationSettings,
+    providers: { ...notificationSettings.providers, webPush: providers },
   };
-  await saveSettings(settings);
+  if (userId == null) {
+    settings = { ...settings, notifications: updatedNotifications };
+    await saveSettings(settings);
+  } else {
+    await saveUserPreferences(userId, { ...preferences, notifications: updatedNotifications });
+  }
 }
 
 async function saveAssignments(keys, profileId) {
@@ -2019,6 +2169,12 @@ const server = http.createServer(async (request, response) => {
       requireAdmin(session);
       return jsonResponse(response, 200, await setRecoveryPassword(request));
     }
+    if (request.method === 'GET' && url.pathname === '/api/personal-settings') {
+      return jsonResponse(response, 200, safeUserPreferences(session.profile.id));
+    }
+    if (request.method === 'POST' && url.pathname === '/api/personal-settings') {
+      return jsonResponse(response, 200, await savePersonalSettings(request, session.profile.id));
+    }
     if (request.method === 'POST' && url.pathname === '/api/services/test') {
       requireAdmin(session);
       return jsonResponse(response, 200, await testConfiguredServiceConnection(request));
@@ -2028,17 +2184,36 @@ const server = http.createServer(async (request, response) => {
       await sendTestNotification(request);
       return jsonResponse(response, 200, { ok: true });
     }
+    if (request.method === 'POST' && url.pathname === '/api/personal-notifications/test') {
+      await sendTestNotification(request, session.profile.id);
+      return jsonResponse(response, 200, { ok: true });
+    }
     if (request.method === 'POST' && url.pathname === '/api/notifications/subscription') {
       requireAdmin(session);
       return jsonResponse(response, 200, { provider: await saveWebPushSubscription(request) });
+    }
+    if (request.method === 'POST' && url.pathname === '/api/personal-notifications/subscription') {
+      return jsonResponse(response, 200, {
+        provider: await saveWebPushSubscription(request, session.profile.id),
+      });
     }
     if (request.method === 'DELETE' && url.pathname === '/api/notifications/subscription') {
       requireAdmin(session);
       await removeWebPushSubscription(request);
       return jsonResponse(response, 200, { ok: true });
     }
+    if (request.method === 'DELETE' && url.pathname === '/api/personal-notifications/subscription') {
+      await removeWebPushSubscription(request, session.profile.id);
+      return jsonResponse(response, 200, { ok: true });
+    }
     if (request.method === 'GET' && url.pathname === '/api/dashboard') {
-      return jsonResponse(response, 200, await getDashboard(Boolean(session.profile.isAdmin)));
+      const personalPageSize = session.profile.isAdmin
+        ? settings.pageSize
+        : getUserPreferences(session.profile.id).pageSize;
+      return jsonResponse(response, 200, await getDashboard(
+        Boolean(session.profile.isAdmin),
+        personalPageSize,
+      ));
     }
     if (request.method === 'POST' && url.pathname === '/api/assign') {
       requireAdmin(session);

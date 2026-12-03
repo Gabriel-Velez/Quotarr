@@ -385,7 +385,7 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
       body: JSON.stringify({ username: 'admin', password: 'valid-test-password' }),
     });
     assert.equal(loginBeforeRecovery.status, 400);
-    const recoveryPassword = 'setup-recovery-passphrase';
+    const recoveryPassword = 'weak!';
     assert.equal((await call('/api/setup-onboarding/recovery-password', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -547,7 +547,7 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     assert.equal(admin.response.status, 200);
     assert.equal(admin.body.user.isAdmin, true);
     let adminHeaders = { Cookie: admin.cookie };
-    const rotatedRecoveryPassword = 'admin-recovery-passphrase';
+    const rotatedRecoveryPassword = 'x'.repeat(1025);
     const rotateRecoveryPassword = await call('/api/settings/recovery-password', {
       method: 'POST',
       headers: { ...adminHeaders, 'Content-Type': 'application/json' },
@@ -1120,6 +1120,77 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     assert.equal(persistedProviders.notifications.providers.webhook.length, 1);
     assert.equal(persistedProviders.notifications.providers.webPush.length, 0);
 
+    const personalNotificationCount = notificationDeliveries.length;
+    const personalSettingsResponse = await call('/api/personal-settings', {
+      method: 'POST',
+      headers: { ...regularHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId: '1',
+        pageSize: 10,
+        notifications: {
+          enabled: true,
+          thresholdPercent: 80,
+          notifyFull: true,
+          providers: {
+            webhook: [{
+              instanceId: 'regular-alert-hook',
+              enabled: true,
+              url: notificationUrl,
+              secret: 'regular-webhook-secret',
+            }],
+          },
+        },
+      }),
+    });
+    assert.equal(personalSettingsResponse.status, 200);
+    const personalSettings = await personalSettingsResponse.json();
+    assert.equal(personalSettings.pageSize, 10);
+    assert.equal(personalSettings.notifications.providers.webhook[0].configured, true);
+    assert.equal(JSON.stringify(personalSettings).includes('regular-webhook-secret'), false);
+    const adminPersonalSettings = await (await call('/api/personal-settings', {
+      headers: adminHeaders,
+    })).json();
+    assert.equal(adminPersonalSettings.notifications.providers.webhook.length, 0);
+    const unchangedGlobalNotifications = await (await call('/api/settings', {
+      headers: adminHeaders,
+    })).json();
+    assert.equal(unchangedGlobalNotifications.notifications.providers.webhook.length, 1);
+    await appModule.loadSettings();
+    const reloadedPersonalSettings = await (await call('/api/personal-settings', {
+      headers: regularHeaders,
+    })).json();
+    assert.equal(reloadedPersonalSettings.pageSize, 10);
+    assert.equal(reloadedPersonalSettings.notifications.providers.webhook[0].configured, true);
+    assert.equal((await (await call('/api/dashboard', { headers: regularHeaders })).json()).pageSize, 10);
+    assert.equal((await (await call('/api/dashboard', { headers: adminHeaders })).json()).pageSize, 25);
+    await appModule.checkStorageNotifications();
+    await waitForNotificationCount(notificationDeliveries, personalNotificationCount + 1);
+    const personalDeliveries = notificationDeliveries.slice(personalNotificationCount)
+      .filter(({ authorization }) => authorization === 'Bearer regular-webhook-secret');
+    assert.ok(personalDeliveries.length > 0);
+    assert.ok(personalDeliveries.every(({ body }) => body.profileId === '2'));
+    const personalTest = await call('/api/personal-notifications/test', {
+      method: 'POST',
+      headers: { ...regularHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'webhook', instanceId: 'regular-alert-hook' }),
+    });
+    assert.equal(personalTest.status, 200);
+    assert.equal(notificationDeliveries.at(-1).authorization, 'Bearer regular-webhook-secret');
+    await call('/api/personal-settings', {
+      method: 'POST',
+      headers: { ...regularHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        pageSize: 10,
+        notifications: {
+          enabled: false,
+          thresholdPercent: 80,
+          notifyFull: true,
+          providers: {},
+        },
+      }),
+    });
+    await appModule.checkStorageNotifications();
+
     const resetAlertState = JSON.parse(await fs.readFile(path.join(dataDir, 'settings.json'), 'utf8'));
     resetAlertState.notifications.alertState['2'] = 0;
     await fs.writeFile(path.join(dataDir, 'settings.json'), JSON.stringify(resetAlertState));
@@ -1146,8 +1217,9 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
         },
       }),
     });
+    const deliveryCountWithNotificationsDisabled = notificationDeliveries.length;
     await appModule.checkStorageNotifications();
-    assert.equal(notificationDeliveries.length, 11);
+    assert.equal(notificationDeliveries.length, deliveryCountWithNotificationsDisabled);
     const disabledTest = await call('/api/notifications/test', {
       method: 'POST',
       headers: { ...adminHeaders, 'Content-Type': 'application/json' },

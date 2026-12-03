@@ -20,6 +20,7 @@ const state = {
   deletedItems: [],
   onboardingStep: 0,
   recoveryPasswordConfigured: false,
+  personalSettings: false,
   notificationTouchPress: null,
   notificationPointerPress: null,
 };
@@ -439,7 +440,19 @@ async function enterApp(user) {
   byId("user-session").hidden = false;
   byId("mobile-menu-toggle").hidden = false;
   byId("user-name").textContent = `${user.name}${user.isAdmin ? " · Admin" : ""}`;
-  byId("settings-tab").hidden = !user.isAdmin;
+  byId("settings-tab").hidden = false;
+  document.querySelectorAll(".settings-tab").forEach((tab) => {
+    tab.hidden = !user.isAdmin && tab.dataset.settingsSection !== "notifications";
+  });
+  byId("personal-page-size-panel").hidden = user.isAdmin;
+  byId("personal-notification-note").hidden = user.isAdmin;
+  byId("onboarding-settings-note").hidden = true;
+  byId("notification-rules-description").textContent = user.isAdmin
+    ? "Quotarr checks each profile's library usage based on your polling rate. Alerts are sent when a profile crosses the threshold or reaches its storage cap. A level alerts once until usage falls below it again."
+    : "Choose when you want to be alerted. These rules apply only to your own profile's storage cap, which is managed by your Seerr administrator.";
+  byId("save-notifications").textContent = user.isAdmin
+    ? "Save notifications"
+    : "Save my settings";
   setView("dashboard");
   await refreshDashboard(true);
 }
@@ -516,10 +529,6 @@ function renderOnboardingStep() {
 
 async function saveRecoveryPassword(endpoint, passwordInput, confirmInput, notice) {
   const password = passwordInput.value;
-  if (password.length < 12 || password.length > 1024) {
-    showNotice(notice, "Recovery password must contain between 12 and 1,024 characters.");
-    return false;
-  }
   if (password !== confirmInput.value) {
     showNotice(notice, "The recovery passwords do not match.");
     return false;
@@ -1120,6 +1129,7 @@ function notificationSettingsFromForm() {
 async function loadSettings(endpoint = "/api/settings") {
   const result = await api(endpoint);
   state.settings = result.settings || result;
+  state.personalSettings = false;
   state.recoveryPasswordConfigured = state.settings.recoveryPasswordConfigured === true;
   byId("recovery-password-status").textContent = state.recoveryPasswordConfigured
     ? "Configured"
@@ -1149,6 +1159,18 @@ async function loadSettings(endpoint = "/api/settings") {
   loadNotificationSettings();
 }
 
+async function loadPersonalSettings() {
+  const preferences = await api("/api/personal-settings");
+  state.settings = preferences;
+  state.personalSettings = true;
+  byId("personal-page-size").value = String(preferences.pageSize || 25);
+  byId("personal-page-size-panel").hidden = false;
+  byId("personal-notification-note").hidden = false;
+  byId("onboarding-settings-note").hidden = true;
+  byId("save-notifications").textContent = "Save my settings";
+  loadNotificationSettings();
+}
+
 function activeSettingsNotice() {
   return byId("onboarding-dialog").open
     ? byId("onboarding-notice")
@@ -1161,6 +1183,9 @@ function activeSettingsEndpoint() {
 
 async function saveSettings(sync, notice = activeSettingsNotice(), endpoint = activeSettingsEndpoint()) {
   showNotice(notice, "");
+  if (state.personalSettings && !byId("onboarding-dialog").open) {
+    return savePersonalSettings(notice);
+  }
   const caps = Object.fromEntries(
     [...document.querySelectorAll("[data-profile]")]
       .map((input) => [input.dataset.profile, input.value])
@@ -1211,6 +1236,28 @@ async function saveSettings(sync, notice = activeSettingsNotice(), endpoint = ac
   }
 }
 
+async function savePersonalSettings(notice = activeSettingsNotice()) {
+  showNotice(notice, "");
+  try {
+    state.settings = await api("/api/personal-settings", {
+      method: "POST",
+      body: JSON.stringify({
+        pageSize: Number(byId("personal-page-size").value),
+        notifications: notificationSettingsFromForm(),
+      }),
+    });
+    state.personalSettings = true;
+    byId("personal-page-size").value = String(state.settings.pageSize);
+    loadNotificationSettings();
+    renderDashboard(await api("/api/dashboard"));
+    showNotice(notice, "Your notification and display settings were saved.", "success");
+    return true;
+  } catch (error) {
+    showNotice(notice, error.message);
+    return false;
+  }
+}
+
 function base64UrlToBytes(value) {
   const padding = "=".repeat((4 - (value.length % 4)) % 4);
   const base64 = (value + padding).replace(/-/g, "+").replace(/_/g, "/");
@@ -1238,7 +1285,10 @@ async function subscribeBrowserForPush(instanceId) {
       applicationServerKey: base64UrlToBytes(publicKey),
     });
   }
-  const result = await api("/api/notifications/subscription", {
+  const endpoint = state.user?.isAdmin
+    ? "/api/notifications/subscription"
+    : "/api/personal-notifications/subscription";
+  const result = await api(endpoint, {
     method: "POST",
     body: JSON.stringify({ instanceId, subscription: subscription.toJSON() }),
   });
@@ -1254,12 +1304,16 @@ async function unsubscribeBrowserFromPush(instanceId) {
   const registration = await navigator.serviceWorker.getRegistration("/service-worker.js");
   const subscription = await registration?.pushManager.getSubscription();
   if (!subscription) throw new Error("This browser does not have a Web Push subscription.");
-  const result = await api("/api/notifications/subscription", {
+  const endpoint = state.user?.isAdmin
+    ? "/api/notifications/subscription"
+    : "/api/personal-notifications/subscription";
+  const result = await api(endpoint, {
     method: "DELETE",
     body: JSON.stringify({ instanceId, endpoint: subscription.endpoint }),
   });
   if (result.unsubscribeBrowser) await subscription.unsubscribe();
-  await loadSettings();
+  if (state.user?.isAdmin) await loadSettings();
+  else await loadPersonalSettings();
   showNotice(activeSettingsNotice(), "Web Push was removed from this service.", "success");
 }
 
@@ -1292,9 +1346,12 @@ async function testNotificationProvider(provider, instanceId) {
   setSending(true);
   setTestStatus("Sending test...");
   try {
-    await api(byId("onboarding-dialog").open
+    const endpoint = byId("onboarding-dialog").open
       ? "/api/setup-onboarding/notifications/test"
-      : "/api/notifications/test", {
+      : state.user && !state.user.isAdmin
+        ? "/api/personal-notifications/test"
+        : "/api/notifications/test";
+    await api(endpoint, {
       method: "POST",
       body: JSON.stringify({ provider, instanceId }),
     });
@@ -1951,9 +2008,14 @@ document.querySelectorAll(".tab").forEach((tab) =>
   tab.addEventListener("click", async () => {
     setView(tab.dataset.view);
     if (tab.dataset.view === "settings") {
-      setSettingsSection("connections");
       try {
-        await loadSettings();
+        if (state.user?.isAdmin) {
+          setSettingsSection("connections");
+          await loadSettings();
+        } else {
+          setSettingsSection("notifications");
+          await loadPersonalSettings();
+        }
         await refreshDashboard(false);
       } catch (error) {
         showNotice(byId("settings-notice"), error.message);
