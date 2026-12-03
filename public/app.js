@@ -18,6 +18,7 @@ const state = {
   deleteFilters: { query: "", requester: "all", type: "all", sort: "date-newest" },
   deleteConfirm: false,
   deletedItems: [],
+  onboardingStep: 0,
   notificationTouchPress: null,
   notificationPointerPress: null,
 };
@@ -307,7 +308,8 @@ async function api(url, options = {}) {
     throw new Error("The server returned an invalid response.");
   }
   if (!response.ok) {
-    if (response.status === 401 && url !== "/api/login" && url !== "/api/session") {
+    if (response.status === 401 && url !== "/api/login" && url !== "/api/session"
+      && !url.startsWith("/api/setup-onboarding")) {
       showLogin("Your Seerr sign-in expired. Sign in again to continue.");
     }
     throw new Error(result.error || `Request failed (${response.status}).`);
@@ -316,6 +318,7 @@ async function api(url, options = {}) {
 }
 
 function setView(view) {
+  byId("setup-view").hidden = view !== "setup";
   byId("login-view").hidden = view !== "login";
   byId("dashboard-view").hidden = view !== "dashboard";
   byId("settings-view").hidden = view !== "settings";
@@ -411,6 +414,16 @@ function showLogin(message = "") {
   showNotice(byId("update-notice"), "");
 }
 
+function showSetup(message = "") {
+  closeMobileMenu();
+  byId("navigation").hidden = true;
+  byId("refresh-group").hidden = true;
+  byId("user-session").hidden = true;
+  byId("mobile-menu-toggle").hidden = true;
+  setView("setup");
+  showNotice(byId("setup-notice"), message);
+}
+
 async function enterApp(user) {
   state.user = user;
   state.localProfileOrder = readLocalProfileOrder(user);
@@ -422,6 +435,93 @@ async function enterApp(user) {
   byId("settings-tab").hidden = !user.isAdmin;
   setView("dashboard");
   await refreshDashboard(true);
+}
+
+const ONBOARDING_STEPS = [
+  {
+    title: "Set storage caps",
+    description:
+      "Choose storage allowances and what happens when a profile reaches its cap. You can skip this page and change these settings later in Settings.",
+  },
+  {
+    title: "Set up notifications",
+    description:
+      "Choose alert preferences and delivery services. You can skip this page and change these settings later in Settings.",
+  },
+];
+
+async function startPreLoginOnboarding() {
+  await loadSettings("/api/setup-onboarding");
+  moveOnboardingSections();
+  state.onboardingStep = 0;
+  setView("onboarding");
+  renderOnboardingStep();
+  byId("onboarding-dialog").showModal();
+  setPreLoginNotificationControls();
+}
+
+function moveOnboardingSections() {
+  byId("onboarding-cap-content").append(byId("profile-cap-panel"));
+  const notifications = byId("settings-notifications");
+  byId("onboarding-notifications-content").append(notifications);
+  notifications.hidden = false;
+}
+
+function setPreLoginNotificationControls() {
+  byId("notification-providers").querySelectorAll("[data-web-push-action]").forEach((button) => {
+    button.disabled = true;
+  });
+  byId("notification-providers").querySelectorAll(".notification-card[data-provider='webPush'] .notification-help")
+    .forEach((help) => {
+      help.textContent = "Subscribe this browser after sign-in in Settings.";
+    });
+}
+
+function restoreOnboardingSections() {
+  byId("onboarding-cap-anchor").after(byId("profile-cap-panel"));
+  const notifications = byId("settings-notifications");
+  byId("onboarding-notifications-anchor").after(notifications);
+  notifications.hidden = true;
+}
+
+function renderOnboardingStep() {
+  byId("onboarding-progress").textContent =
+    `Step ${state.onboardingStep + 1} of ${ONBOARDING_STEPS.length}`;
+  byId("onboarding-title").textContent = ONBOARDING_STEPS[state.onboardingStep].title;
+  byId("onboarding-description").textContent =
+    ONBOARDING_STEPS[state.onboardingStep].description;
+  byId("onboarding-cap-page").hidden = state.onboardingStep !== 0;
+  byId("onboarding-notifications-page").hidden = state.onboardingStep !== 1;
+  byId("onboarding-next").textContent =
+    state.onboardingStep === 0 ? "Save & continue" : "Save & finish";
+  showNotice(byId("onboarding-notice"), "");
+}
+
+async function finishOnboarding() {
+  try {
+    await api("/api/setup-onboarding/complete", { method: "POST" });
+  } catch (error) {
+    showNotice(byId("onboarding-notice"), error.message);
+    return;
+  }
+  byId("onboarding-dialog").close();
+  restoreOnboardingSections();
+  showLogin("Initial setup is complete. Sign in with your Jellyfin account to continue.");
+}
+
+async function skipOnboardingStep() {
+  if (state.onboardingStep === 0) {
+    try {
+      await loadSettings("/api/setup-onboarding");
+    } catch (error) {
+      showNotice(byId("onboarding-notice"), error.message);
+      return;
+    }
+    state.onboardingStep = 1;
+    renderOnboardingStep();
+  } else {
+    await finishOnboarding();
+  }
 }
 
 function renderSummary(profiles, items, requests) {
@@ -971,11 +1071,16 @@ function notificationSettingsFromForm() {
   };
 }
 
-async function loadSettings() {
-  state.settings = await api("/api/settings");
+async function loadSettings(endpoint = "/api/settings") {
+  const result = await api(endpoint);
+  state.settings = result.settings || result;
   ["seerr", "radarr", "sonarr"].forEach((name) => {
     const service = state.settings.services[name];
     byId(`${name}-url`).value = service.url || "";
+    const testStatus = byId(`${name}-test-status`);
+    testStatus.hidden = true;
+    testStatus.textContent = "";
+    testStatus.classList.remove("configured", "test-error");
     byId(`${name}-status`).textContent = service.configured
       ? "API key saved"
       : "API key not configured";
@@ -985,7 +1090,7 @@ async function loadSettings() {
   byId("page-size").value = String(state.settings.pageSize || 25);
   byId("seerr-polling-interval").value = String(state.settings.seerrPollingIntervalMinutes || 1);
   renderCapList(
-    state.dashboard?.profiles || [],
+    result.profiles || state.dashboard?.profiles || [],
     state.settings.caps,
     state.settings.capActionDefault,
     state.settings.capActions,
@@ -993,8 +1098,18 @@ async function loadSettings() {
   loadNotificationSettings();
 }
 
-async function saveSettings(sync) {
-  showNotice(byId("settings-notice"), "");
+function activeSettingsNotice() {
+  return byId("onboarding-dialog").open
+    ? byId("onboarding-notice")
+    : byId("settings-notice");
+}
+
+function activeSettingsEndpoint() {
+  return byId("onboarding-dialog").open ? "/api/setup-onboarding" : "/api/settings";
+}
+
+async function saveSettings(sync, notice = activeSettingsNotice(), endpoint = activeSettingsEndpoint()) {
+  showNotice(notice, "");
   const caps = Object.fromEntries(
     [...document.querySelectorAll("[data-profile]")]
       .map((input) => [input.dataset.profile, input.value])
@@ -1011,7 +1126,7 @@ async function saveSettings(sync) {
     ]),
   );
   try {
-    state.settings = await api("/api/settings", {
+    state.settings = await api(endpoint, {
       method: "POST",
       body: JSON.stringify({
         services,
@@ -1034,13 +1149,13 @@ async function saveSettings(sync) {
     loadNotificationSettings();
     if (sync) {
       renderDashboard(await api("/api/dashboard"));
-      showNotice(byId("settings-notice"), "Settings saved and Seerr profiles synced.", "success");
+      showNotice(notice, "Settings saved and Seerr profiles synced.", "success");
     } else {
-      showNotice(byId("settings-notice"), "Settings saved.", "success");
+      showNotice(notice, "Settings saved.", "success");
     }
     return true;
   } catch (error) {
-    showNotice(byId("settings-notice"), error.message);
+    showNotice(notice, error.message);
     return false;
   }
 }
@@ -1081,7 +1196,7 @@ async function subscribeBrowserForPush(instanceId) {
     result.provider,
   ];
   loadNotificationSettings();
-  showNotice(byId("settings-notice"), "Web Push is enabled for this browser.", "success");
+  showNotice(activeSettingsNotice(), "Web Push is enabled for this browser.", "success");
 }
 
 async function unsubscribeBrowserFromPush(instanceId) {
@@ -1094,7 +1209,7 @@ async function unsubscribeBrowserFromPush(instanceId) {
   });
   if (result.unsubscribeBrowser) await subscription.unsubscribe();
   await loadSettings();
-  showNotice(byId("settings-notice"), "Web Push was removed from this service.", "success");
+  showNotice(activeSettingsNotice(), "Web Push was removed from this service.", "success");
 }
 
 async function testNotificationProvider(provider, instanceId) {
@@ -1119,22 +1234,24 @@ async function testNotificationProvider(provider, instanceId) {
   setTestStatus("Saving settings...");
   setSending(true);
   if (!(await saveSettings(false))) {
-    setTestStatus("Test not sent. Fix the settings error above.", "error");
+    setTestStatus("Test not sent. Fix the settings error shown here.", "error");
     setSending(false);
     return;
   }
   setSending(true);
   setTestStatus("Sending test...");
   try {
-    await api("/api/notifications/test", {
+    await api(byId("onboarding-dialog").open
+      ? "/api/setup-onboarding/notifications/test"
+      : "/api/notifications/test", {
       method: "POST",
       body: JSON.stringify({ provider, instanceId }),
     });
     setTestStatus("Test sent.", "success");
-    showNotice(byId("settings-notice"), "Test notification sent.", "success");
+    showNotice(activeSettingsNotice(), "Test notification sent.", "success");
   } catch (error) {
     setTestStatus(error.message, "error");
-    showNotice(byId("settings-notice"), error.message);
+    showNotice(activeSettingsNotice(), error.message);
   } finally {
     setSending(false);
   }
@@ -2017,7 +2134,7 @@ byId("notification-providers").addEventListener("click", async (event) => {
     else if (action === "unsubscribe") await unsubscribeBrowserFromPush(instanceId);
     else if (testProvider) await testNotificationProvider(testProvider, instanceId);
   } catch (error) {
-    showNotice(byId("settings-notice"), error.message);
+    showNotice(activeSettingsNotice(), error.message);
   }
 });
 byId("login-form").addEventListener("submit", async (event) => {
@@ -2041,6 +2158,127 @@ byId("login-form").addEventListener("submit", async (event) => {
     button.disabled = false;
   }
 });
+byId("setup-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = byId("setup-button");
+  button.disabled = true;
+  showNotice(byId("setup-notice"), "");
+  try {
+    await api("/api/setup", {
+      method: "POST",
+      body: JSON.stringify({
+        services: Object.fromEntries(["seerr", "radarr", "sonarr"].map((name) => [
+          name,
+          {
+            url: byId(`setup-${name}-url`).value.trim(),
+            apiKey: byId(`setup-${name}-key`).value.trim(),
+          },
+        ])),
+      }),
+    });
+    ["seerr", "radarr", "sonarr"].forEach((name) => {
+      byId(`setup-${name}-key`).value = "";
+    });
+    await startPreLoginOnboarding();
+  } catch (error) {
+    showNotice(byId("setup-notice"), error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+byId("setup-form").addEventListener("input", (event) => {
+  const service = event.target.id.match(/^setup-(seerr|radarr|sonarr)-(?:url|key)$/)?.[1];
+  if (!service) return;
+  const status = byId(`setup-${service}-status`);
+  status.textContent = "Not tested";
+  status.classList.remove("configured", "test-error");
+});
+async function testServiceConnection(service, endpoint, button, status, inputPrefix = "") {
+  const urlInput = byId(`${inputPrefix}${service}-url`);
+  const keyInput = byId(`${inputPrefix}${service}-key`);
+  const originalLabel = button.textContent;
+  button.disabled = true;
+  button.textContent = "Testing…";
+  urlInput.disabled = true;
+  keyInput.disabled = true;
+  status.hidden = false;
+  status.textContent = "Testing connection…";
+  status.classList.remove("configured", "test-error");
+  try {
+    await api(endpoint, {
+      method: "POST",
+      body: JSON.stringify({
+        service,
+        url: urlInput.value.trim(),
+        apiKey: keyInput.value.trim(),
+      }),
+    });
+    status.textContent = "Connection successful";
+    status.classList.add("configured");
+  } catch (error) {
+    status.textContent = error.message;
+    status.classList.add("test-error");
+  } finally {
+    button.disabled = false;
+    button.textContent = originalLabel;
+    urlInput.disabled = false;
+    keyInput.disabled = false;
+  }
+}
+byId("setup-form").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-test-setup-service]");
+  if (!button) return;
+  const service = button.dataset.testSetupService;
+  await testServiceConnection(
+    service,
+    "/api/setup-test",
+    button,
+    byId(`setup-${service}-status`),
+    "setup-",
+  );
+});
+byId("settings-form").addEventListener("input", (event) => {
+  const service = event.target.id.match(/^(seerr|radarr|sonarr)-(?:url|key)$/)?.[1];
+  if (!service) return;
+  const status = byId(`${service}-test-status`);
+  status.hidden = true;
+  status.textContent = "";
+  status.classList.remove("configured", "test-error");
+});
+byId("settings-form").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-test-service]");
+  if (!button) return;
+  const service = button.dataset.testService;
+  await testServiceConnection(
+    service,
+    "/api/services/test",
+    button,
+    byId(`${service}-test-status`),
+  );
+});
+byId("onboarding-next").addEventListener("click", async () => {
+  const next = byId("onboarding-next");
+  const skip = byId("onboarding-skip");
+  next.disabled = true;
+  skip.disabled = true;
+  try {
+    if (!(await saveSettings(false, byId("onboarding-notice")))) return;
+    if (state.onboardingStep === 0) {
+      state.onboardingStep = 1;
+      renderOnboardingStep();
+    } else {
+      await finishOnboarding();
+    }
+  } finally {
+    next.disabled = false;
+    skip.disabled = false;
+  }
+});
+byId("onboarding-skip").addEventListener("click", skipOnboardingStep);
+byId("onboarding-dialog").addEventListener("cancel", (event) => {
+  event.preventDefault();
+  skipOnboardingStep();
+});
 byId("logout-button").addEventListener("click", async () => {
   try {
     await api("/api/logout", { method: "POST" });
@@ -2051,8 +2289,15 @@ byId("logout-button").addEventListener("click", async () => {
 
 async function initialize() {
   try {
+    const setup = await api("/api/setup-status");
+    if (!setup.configured) {
+      showSetup();
+      return;
+    }
+    state.onboardingStep = 0;
     const session = await api("/api/session");
     if (session.authenticated) await enterApp(session.user);
+    else if (setup.setupFlowAvailable) await startPreLoginOnboarding();
     else showLogin();
   } catch (error) {
     showLogin(error.message);

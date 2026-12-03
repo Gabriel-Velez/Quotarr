@@ -1455,6 +1455,33 @@ input::placeholder {
   background: linear-gradient(145deg, rgba(24, 35, 51, 0.96), rgba(17, 25, 38, 0.99));
   box-shadow: 0 20px 70px rgba(0, 0, 0, 0.22);
 }
+.setup-card {
+  width: min(950px, 100%);
+}
+.setup-service-grid {
+  margin: 20px 0 2px;
+}
+.setup-service-grid .service-card .eyebrow {
+  margin-bottom: 13px;
+}
+.setup-card .setup-test-button {
+  align-self: flex-start;
+  margin: 0 0 8px;
+  padding: 7px 10px;
+  font-size: 11px;
+}
+.settings-test-button {
+  align-self: flex-start;
+  margin: 0 0 8px;
+  padding: 7px 10px;
+  font-size: 11px;
+}
+.service-status.connection-test-status {
+  margin: 0 0 8px;
+}
+.service-status.test-error {
+  color: var(--danger);
+}
 .login-card h1 {
   margin-bottom: 8px;
   font-size: 25px;
@@ -1494,6 +1521,58 @@ input::placeholder {
   font-size: 10px;
   line-height: 1.5;
   text-align: center;
+}
+.onboarding-dialog {
+  width: min(920px, calc(100% - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 0;
+  border: 1px solid #34445a;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #182333, #111926);
+  color: var(--text);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.48);
+}
+.onboarding-dialog::backdrop {
+  background: rgba(3, 8, 15, 0.76);
+  backdrop-filter: blur(4px);
+}
+.onboarding-card {
+  padding: 24px;
+}
+.onboarding-progress {
+  margin-bottom: 12px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.onboarding-card h2 {
+  margin-bottom: 10px;
+  font: 650 22px Manrope, sans-serif;
+  letter-spacing: -0.5px;
+}
+.onboarding-card .subheading {
+  margin-bottom: 18px;
+  line-height: 1.6;
+}
+.onboarding-page-content > .panel {
+  margin: 0;
+}
+#onboarding-notifications-content #settings-notifications {
+  padding-bottom: 0;
+}
+#onboarding-notifications-content .settings-actions {
+  display: none;
+}
+.onboarding-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.onboarding-actions {
+  justify-content: space-between;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(138, 158, 183, 0.13);
 }
 footer {
   border-top: 1px solid rgba(138, 158, 183, 0.13);

@@ -25,6 +25,8 @@ const HOST = process.env.HOST || '127.0.0.1';
 const ALLOWED_HOSTS = new Set((process.env.ALLOWED_HOSTS || 'localhost,127.0.0.1,[::1]').split(',').map((host) => host.trim()).filter(Boolean));
 const SESSION_COOKIE = 'storage_tally_session';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const SETUP_FLOW_COOKIE = 'quotarr_setup_flow';
+const SETUP_FLOW_TTL_MS = 12 * 60 * 60 * 1000;
 const ADMIN_PERMISSION = 2;
 const SEERR_PERMISSION = {
   REQUEST: 32,
@@ -68,6 +70,7 @@ const UPDATE_TRACKED_FILES = [
 ];
 const sessions = new Map();
 const loginAttempts = new Map();
+let initialSetupInProgress = false;
 const DEFAULTS = {
   services: {
     seerr: { url: '', apiKey: '' },
@@ -503,6 +506,57 @@ function clearSessionCookie(response) {
   response.setHeader('Set-Cookie', `${SESSION_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`);
 }
 
+function setupFlowCookieId(request) {
+  const prefix = `${SETUP_FLOW_COOKIE}=`;
+  const cookie = (request.headers.cookie || '').split(';').map((part) => part.trim()).find((part) => part.startsWith(prefix));
+  if (!cookie) return '';
+  try {
+    return decodeURIComponent(cookie.slice(prefix.length));
+  } catch {
+    return '';
+  }
+}
+
+function activeSetupFlowId(request) {
+  const id = setupFlowCookieId(request);
+  const expectedHash = typeof settings.setupFlowTokenHash === 'string'
+    ? Buffer.from(settings.setupFlowTokenHash, 'hex')
+    : Buffer.alloc(0);
+  const tokenHash = id ? crypto.createHash('sha256').update(id).digest() : Buffer.alloc(0);
+  if (!id
+    || expectedHash.length !== tokenHash.length
+    || !crypto.timingSafeEqual(expectedHash, tokenHash)
+    || !Number.isFinite(settings.setupFlowExpiresAt)
+    || settings.setupFlowExpiresAt <= Date.now()
+    || !areServicesConfigured()) {
+    return '';
+  }
+  return id;
+}
+
+function requireSetupFlow(request) {
+  const id = activeSetupFlowId(request);
+  if (!id) throw new HttpError(401, 'The first-run setup session is unavailable or has expired.');
+  return id;
+}
+
+function setSetupFlowCookie(response, id) {
+  response.setHeader('Set-Cookie', `${SETUP_FLOW_COOKIE}=${encodeURIComponent(id)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SETUP_FLOW_TTL_MS / 1000}`);
+}
+
+function clearSetupFlowCookie(response) {
+  response.setHeader('Set-Cookie', `${SETUP_FLOW_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`);
+}
+
+async function clearSetupFlowState(response) {
+  const nextSettings = { ...settings };
+  delete nextSettings.setupFlowTokenHash;
+  delete nextSettings.setupFlowExpiresAt;
+  await saveSettings(nextSettings);
+  settings = nextSettings;
+  if (response) clearSetupFlowCookie(response);
+}
+
 function checkLoginRateLimit(request) {
   const key = request.socket.remoteAddress || 'unknown';
   const now = Date.now();
@@ -573,6 +627,152 @@ async function signInWithJellyfin(request, response) {
   loginAttempts.delete(request.socket.remoteAddress || 'unknown');
   setSessionCookie(response, id);
   return profileForClient(user);
+}
+
+function areServicesConfigured(services = settings.services) {
+  return ['seerr', 'radarr', 'sonarr'].every((name) =>
+    Boolean(services[name]?.url && services[name]?.apiKey));
+}
+
+const INITIAL_SERVICE_DEFINITIONS = {
+  seerr: {
+    path: '/api/v1/user?take=1&skip=0',
+    isValidResponse: (result) => Array.isArray(result) || Array.isArray(result?.results),
+  },
+  radarr: {
+    path: '/api/v3/system/status',
+    isValidResponse: (result) => result && typeof result === 'object' && !Array.isArray(result),
+  },
+  sonarr: {
+    path: '/api/v3/system/status',
+    isValidResponse: (result) => result && typeof result === 'object' && !Array.isArray(result),
+  },
+};
+
+async function validateInitialService(name, url, apiKey, apiPath, isValidResponse) {
+  let response;
+  try {
+    response = await fetch(`${url}${apiPath}`, {
+      headers: { 'X-Api-Key': apiKey, Accept: 'application/json' },
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    throw new HttpError(502, `Could not connect to ${name}. Check the URL and that it is reachable from this server.`);
+  }
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      throw new HttpError(400, `${name} rejected this API key. Check that it is correct.`);
+    }
+    throw new HttpError(502, `${name} returned HTTP ${response.status} while checking the API key.`);
+  }
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    throw new HttpError(502, `${name} returned an invalid response while checking the API key.`);
+  }
+  if (!isValidResponse(result)) {
+    throw new HttpError(502, `${name} returned an unexpected response while checking the API key.`);
+  }
+}
+
+async function testInitialServiceConnection(request) {
+  if (areServicesConfigured()) {
+    throw new HttpError(409, 'Services are already configured. Sign in as an administrator to change them.');
+  }
+  const body = await readJson(request);
+  const name = String(body.service || '').toLowerCase();
+  const definition = INITIAL_SERVICE_DEFINITIONS[name];
+  if (!definition) throw new Error('Choose Seerr, Radarr, or Sonarr to test.');
+  const url = validateUrl(String(body.url || '').trim(), name);
+  const apiKey = String(body.apiKey || '').trim();
+  if (!url || !apiKey || apiKey.length > 4096) {
+    throw new Error(`Enter the ${name} URL and API key to test the connection.`);
+  }
+  await validateInitialService(
+    name[0].toUpperCase() + name.slice(1),
+    url,
+    apiKey,
+    definition.path,
+    definition.isValidResponse,
+  );
+  return { ok: true };
+}
+
+async function testConfiguredServiceConnection(request) {
+  const body = await readJson(request);
+  const name = String(body.service || '').toLowerCase();
+  const definition = INITIAL_SERVICE_DEFINITIONS[name];
+  if (!definition) throw new Error('Choose Seerr, Radarr, or Sonarr to test.');
+  const url = validateUrl(String(body.url || '').trim(), name);
+  const apiKey = String(body.apiKey || '').trim() || settings.services[name].apiKey;
+  if (!url || !apiKey || apiKey.length > 4096) {
+    throw new Error(`Enter the ${name} URL and API key to test the connection.`);
+  }
+  await validateInitialService(
+    name[0].toUpperCase() + name.slice(1),
+    url,
+    apiKey,
+    definition.path,
+    definition.isValidResponse,
+  );
+  return { ok: true };
+}
+
+async function setupInitialServices(request, response) {
+  if (areServicesConfigured()) {
+    throw new HttpError(409, 'Services are already configured. Sign in as an administrator to change them.');
+  }
+  if (initialSetupInProgress) {
+    throw new HttpError(409, 'Initial setup is already in progress. Try again shortly.');
+  }
+  initialSetupInProgress = true;
+  try {
+    const body = await readJson(request);
+    const services = {};
+    for (const name of Object.keys(INITIAL_SERVICE_DEFINITIONS)) {
+      const submitted = body.services?.[name] || {};
+      const url = validateUrl(String(submitted.url || '').trim(), name);
+      const apiKey = String(submitted.apiKey || '').trim();
+      if (!url || !apiKey || apiKey.length > 4096) {
+        throw new Error(`Enter the ${name} URL and API key to continue.`);
+      }
+      services[name] = { url, apiKey };
+    }
+
+    await Promise.all(Object.entries(INITIAL_SERVICE_DEFINITIONS).map(([name, definition]) =>
+      validateInitialService(
+        name[0].toUpperCase() + name.slice(1),
+        services[name].url,
+        services[name].apiKey,
+        definition.path,
+        definition.isValidResponse,
+      )));
+
+    const setupFlowId = crypto.randomBytes(32).toString('base64url');
+    const nextSettings = {
+      ...settings,
+      services,
+      setupFlowTokenHash: crypto.createHash('sha256').update(setupFlowId).digest('hex'),
+      setupFlowExpiresAt: Date.now() + SETUP_FLOW_TTL_MS,
+    };
+    await saveSettings(nextSettings);
+    settings = nextSettings;
+    configureSeerrRequestPolling();
+    setSetupFlowCookie(response, setupFlowId);
+    return { configured: true };
+  } finally {
+    initialSetupInProgress = false;
+  }
+}
+
+async function getSetupOnboarding() {
+  const users = await fetchUsers();
+  const profiles = users.map((user) => ({
+    id: String(user.id),
+    name: user.username || user.plexUsername || user.jellyfinUsername || user.email || `User ${user.id}`,
+  }));
+  return { settings: safeSettings(), profiles };
 }
 
 async function resolveSession(request) {
@@ -1656,8 +1856,39 @@ const server = http.createServer(async (request, response) => {
       if (!session) clearSessionCookie(response);
       return jsonResponse(response, 200, { authenticated: Boolean(session), user: session?.profile || null });
     }
+    if (request.method === 'GET' && url.pathname === '/api/setup-status') {
+      return jsonResponse(response, 200, {
+        configured: areServicesConfigured(),
+        setupFlowAvailable: Boolean(activeSetupFlowId(request)),
+      });
+    }
+    if (request.method === 'POST' && url.pathname === '/api/setup') {
+      return jsonResponse(response, 200, await setupInitialServices(request, response));
+    }
+    if (request.method === 'POST' && url.pathname === '/api/setup-test') {
+      return jsonResponse(response, 200, await testInitialServiceConnection(request));
+    }
+    if (request.method === 'GET' && url.pathname === '/api/setup-onboarding') {
+      requireSetupFlow(request);
+      return jsonResponse(response, 200, await getSetupOnboarding());
+    }
+    if (request.method === 'POST' && url.pathname === '/api/setup-onboarding') {
+      requireSetupFlow(request);
+      return jsonResponse(response, 200, await saveClientSettings(request));
+    }
+    if (request.method === 'POST' && url.pathname === '/api/setup-onboarding/notifications/test') {
+      requireSetupFlow(request);
+      await sendTestNotification(request);
+      return jsonResponse(response, 200, { ok: true });
+    }
+    if (request.method === 'POST' && url.pathname === '/api/setup-onboarding/complete') {
+      requireSetupFlow(request);
+      await clearSetupFlowState(response);
+      return jsonResponse(response, 200, { ok: true });
+    }
     if (request.method === 'POST' && url.pathname === '/api/login') {
       const user = await signInWithJellyfin(request, response);
+      if (activeSetupFlowId(request)) await clearSetupFlowState();
       return jsonResponse(response, 200, { authenticated: true, user });
     }
     if (request.method === 'POST' && url.pathname === '/api/logout') {
@@ -1678,6 +1909,10 @@ const server = http.createServer(async (request, response) => {
     if (request.method === 'POST' && url.pathname === '/api/settings') {
       requireAdmin(session);
       return jsonResponse(response, 200, await saveClientSettings(request));
+    }
+    if (request.method === 'POST' && url.pathname === '/api/services/test') {
+      requireAdmin(session);
+      return jsonResponse(response, 200, await testConfiguredServiceConnection(request));
     }
     if (request.method === 'POST' && url.pathname === '/api/notifications/test') {
       requireAdmin(session);

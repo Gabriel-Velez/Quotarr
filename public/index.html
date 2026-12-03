@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#111827" />
     <title>Quotarr</title>
     <link rel="icon" type="image/png" href="/quotarr.png" />
-    <link rel="stylesheet" href="/styles.css?v=20261201-delete-media-overflow" />
-    <script src="/app.js?v=20261201-cap-action-requires-cap" defer></script>
+    <link rel="stylesheet" href="/styles.css?v=20261202-settings-service-tests" />
+    <script src="/app.js?v=20261202-settings-service-tests" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -46,6 +46,105 @@
       </header>
 
       <main>
+        <section id="setup-view" hidden>
+          <form id="setup-form" class="login-card setup-card">
+            <p class="eyebrow">WELCOME TO QUOTARR</p>
+            <h1>Connect your services</h1>
+            <p class="subheading">
+              Enter the URLs and API keys for Seerr, Radarr, and Sonarr. Quotarr checks each
+              connection before saving them.
+            </p>
+            <div id="setup-notice" class="notice" role="status" hidden></div>
+            <div class="service-grid setup-service-grid">
+              <article class="service-card">
+                <p class="eyebrow">SEERR</p>
+                <label for="setup-seerr-url">URL</label>
+                <input
+                  id="setup-seerr-url"
+                  name="seerr-url"
+                  type="url"
+                  placeholder="http://localhost:5055"
+                  autocomplete="url"
+                  required
+                  maxlength="2048"
+                />
+                <label for="setup-seerr-key">API key</label>
+                <input
+                  id="setup-seerr-key"
+                  name="seerr-key"
+                  type="password"
+                  autocomplete="new-password"
+                  required
+                  maxlength="4096"
+                />
+                <button class="button button-secondary setup-test-button" type="button" data-test-setup-service="seerr">
+                  Test connection
+                </button>
+                <p id="setup-seerr-status" class="service-status" role="status">Not tested</p>
+              </article>
+              <article class="service-card">
+                <p class="eyebrow">RADARR</p>
+                <label for="setup-radarr-url">URL</label>
+                <input
+                  id="setup-radarr-url"
+                  name="radarr-url"
+                  type="url"
+                  placeholder="http://localhost:7878"
+                  autocomplete="url"
+                  required
+                  maxlength="2048"
+                />
+                <label for="setup-radarr-key">API key</label>
+                <input
+                  id="setup-radarr-key"
+                  name="radarr-key"
+                  type="password"
+                  autocomplete="new-password"
+                  required
+                  maxlength="4096"
+                />
+                <button class="button button-secondary setup-test-button" type="button" data-test-setup-service="radarr">
+                  Test connection
+                </button>
+                <p id="setup-radarr-status" class="service-status" role="status">Not tested</p>
+              </article>
+              <article class="service-card">
+                <p class="eyebrow">SONARR</p>
+                <label for="setup-sonarr-url">URL</label>
+                <input
+                  id="setup-sonarr-url"
+                  name="sonarr-url"
+                  type="url"
+                  placeholder="http://localhost:8989"
+                  autocomplete="url"
+                  required
+                  maxlength="2048"
+                />
+                <label for="setup-sonarr-key">API key</label>
+                <input
+                  id="setup-sonarr-key"
+                  name="sonarr-key"
+                  type="password"
+                  autocomplete="new-password"
+                  required
+                  maxlength="4096"
+                />
+                <button class="button button-secondary setup-test-button" type="button" data-test-setup-service="sonarr">
+                  Test connection
+                </button>
+                <p id="setup-sonarr-status" class="service-status" role="status">Not tested</p>
+              </article>
+            </div>
+            <button id="setup-button" class="button button-primary button-wide" type="submit">
+              Connect services
+            </button>
+            <p class="login-footnote">
+              API keys stay on this server. After connecting services, you’ll set up caps and
+              notifications, then sign in with your Jellyfin account.
+            </p>
+          </form>
+        </section>
+
         <section id="login-view">
           <form id="login-form" class="login-card">
             <p class="eyebrow">QUOTARR</p>
@@ -173,6 +272,20 @@
                         placeholder="Leave blank to keep saved key"
                         autocomplete="new-password"
                       />
+                      <button
+                        class="button button-secondary settings-test-button"
+                        type="button"
+                        data-test-service="seerr"
+                      >
+                        Test connection
+                      </button>
+                      <p
+                        id="seerr-test-status"
+                        class="service-status connection-test-status"
+                        data-test-status="seerr"
+                        role="status"
+                        hidden
+                      ></p>
                       <label
                         class="filter-field polling-interval-field"
                         for="seerr-polling-interval"
@@ -210,6 +323,20 @@
                         placeholder="Leave blank to keep saved key"
                         autocomplete="new-password"
                       />
+                      <button
+                        class="button button-secondary settings-test-button"
+                        type="button"
+                        data-test-service="radarr"
+                      >
+                        Test connection
+                      </button>
+                      <p
+                        id="radarr-test-status"
+                        class="service-status connection-test-status"
+                        data-test-status="radarr"
+                        role="status"
+                        hidden
+                      ></p>
                       <p id="radarr-status" class="service-status">Not configured</p>
                     </div>
                     <div class="service-card">
@@ -229,12 +356,27 @@
                         placeholder="Leave blank to keep saved key"
                         autocomplete="new-password"
                       />
+                      <button
+                        class="button button-secondary settings-test-button"
+                        type="button"
+                        data-test-service="sonarr"
+                      >
+                        Test connection
+                      </button>
+                      <p
+                        id="sonarr-test-status"
+                        class="service-status connection-test-status"
+                        data-test-status="sonarr"
+                        role="status"
+                        hidden
+                      ></p>
                       <p id="sonarr-status" class="service-status">Not configured</p>
                     </div>
                   </div>
                 </section>
 
-                <section class="panel">
+                <div id="onboarding-cap-anchor" hidden></div>
+                <section id="profile-cap-panel" class="panel">
                   <div class="panel-heading">
                     <div>
                       <p class="eyebrow">PROFILE ALLOWANCES</p>
@@ -243,7 +385,8 @@
                     <span id="profile-count" class="count-pill">0 profiles</span>
                   </div>
                   <p class="form-intro">
-                    Profiles are imported from Seerr. Leave a cap at 0 for no limit.
+                    Profiles are imported from Seerr. Leave a cap at 0 for no limit. You can change
+                    these settings later in Settings.
                   </p>
                   <label class="cap-action-default" for="cap-action-default">
                     <span>
@@ -299,7 +442,11 @@
               </div>
             </form>
           </div>
+          <div id="onboarding-notifications-anchor" hidden></div>
           <section id="settings-notifications" class="notification-settings" hidden>
+            <p class="form-intro onboarding-settings-note">
+              You can change notification settings later in Settings → Notifications.
+            </p>
             <label class="notification-global-toggle">
               <input id="notification-enabled" type="checkbox" checked />
               <span class="notification-toggle-track" aria-hidden="true"></span>
@@ -537,6 +684,28 @@
       </main>
       <footer>Quotarr <span>·</span> Private by design</footer>
     </div>
+    <dialog id="onboarding-dialog" class="onboarding-dialog" aria-labelledby="onboarding-title">
+      <div class="onboarding-card">
+        <p id="onboarding-progress" class="onboarding-progress"></p>
+        <h2 id="onboarding-title"></h2>
+        <p id="onboarding-description" class="subheading"></p>
+        <div id="onboarding-cap-page" class="onboarding-page">
+          <div id="onboarding-cap-content" class="onboarding-page-content"></div>
+        </div>
+        <div id="onboarding-notifications-page" class="onboarding-page" hidden>
+          <div id="onboarding-notifications-content" class="onboarding-page-content"></div>
+        </div>
+        <div id="onboarding-notice" class="notice" role="status" hidden></div>
+        <div class="onboarding-actions">
+          <button id="onboarding-skip" class="button button-secondary" type="button">
+            Skip for now
+          </button>
+          <button id="onboarding-next" class="button button-primary" type="button">
+            Save & continue
+          </button>
+        </div>
+      </div>
+    </dialog>
     <aside id="hover-card" class="hover-card" aria-hidden="true" hidden></aside>
   </body>
 </html>

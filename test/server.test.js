@@ -160,6 +160,9 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
       return session ? respond(response, 200, session) : respond(response, 401, { error: 'unauthenticated' });
     }
     if (url.pathname === '/api/v1/user') {
+      if (request.headers['x-api-key'] !== 'test-seerr-key') {
+        return respond(response, 401, { error: 'invalid api key' });
+      }
       return respond(response, 200, { pageInfo: { results: seerrUsers.length }, results: seerrUsers });
     }
     if (/^\/api\/v1\/user\/\d+$/.test(url.pathname) && request.method === 'PUT') {
@@ -182,8 +185,14 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     }
     return respond(response, 404, { error: 'not found' });
   });
-  const createArrServer = (items, deletes) => http.createServer((request, response) => {
+  const createArrServer = (items, deletes, apiKey) => http.createServer((request, response) => {
     const url = new URL(request.url, 'http://localhost');
+    if (url.pathname === '/api/v3/system/status') {
+      if (request.headers['x-api-key'] !== apiKey) {
+        return respond(response, 401, { error: 'invalid api key' });
+      }
+      return respond(response, 200, { version: 'test' });
+    }
     if (request.method === 'DELETE') {
       const id = Number(url.pathname.split('/').pop());
       deletes.push({ id, deleteFiles: url.searchParams.get('deleteFiles') });
@@ -196,8 +205,8 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     }
     return respond(response, 200, items);
   });
-  const radarrServer = createArrServer(radarrMovies, radarrDeletes);
-  const sonarrServer = createArrServer(sonarrSeries, sonarrDeletes);
+  const radarrServer = createArrServer(radarrMovies, radarrDeletes, 'test-radarr-key');
+  const sonarrServer = createArrServer(sonarrSeries, sonarrDeletes, 'test-sonarr-key');
   const notificationServer = http.createServer(async (request, response) => {
     let raw = '';
     for await (const chunk of request) raw += chunk;
@@ -217,7 +226,7 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     const notificationUrl = await listen(notificationServer);
     await fs.writeFile(path.join(dataDir, 'settings.json'), JSON.stringify({
       services: {
-        seerr: { url: seerrUrl, apiKey: 'test-seerr-key' },
+        seerr: { url: '', apiKey: '' },
         radarr: { url: radarrUrl, apiKey: 'test-radarr-key' },
         sonarr: { url: sonarrUrl, apiKey: 'test-sonarr-key' },
       },
@@ -237,7 +246,162 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     assert.match(await (await call('/')).text(), /id="cap-action-default"/);
     assert.match(await (await call('/')).text(), /data-settings-section="updates"/);
     assert.match(await (await call('/')).text(), /id="settings-updates"/);
+    assert.match(await (await call('/')).text(), /id="setup-form"/);
+    assert.match(await (await call('/')).text(), /id="onboarding-dialog"/);
+    assert.match(await (await call('/')).text(), /data-test-setup-service="seerr"/);
+    assert.match(await (await call('/')).text(), /data-test-setup-service="radarr"/);
+    assert.match(await (await call('/')).text(), /data-test-setup-service="sonarr"/);
+    assert.match(await (await call('/')).text(), /data-test-service="seerr"/);
+    assert.match(await (await call('/')).text(), /data-test-service="radarr"/);
+    assert.match(await (await call('/')).text(), /data-test-service="sonarr"/);
     assert.match(await (await call('/service-worker.js')).text(), /showNotification/);
+    assert.deepEqual(await (await call('/api/setup-status')).json(), {
+      configured: false,
+      setupFlowAvailable: false,
+    });
+    const setupServices = {
+      seerr: { url: seerrUrl, apiKey: 'test-seerr-key' },
+      radarr: { url: radarrUrl, apiKey: 'test-radarr-key' },
+      sonarr: { url: sonarrUrl, apiKey: 'test-sonarr-key' },
+    };
+    for (const [service, config] of Object.entries(setupServices)) {
+      const testConnection = await call('/api/setup-test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ service, ...config }),
+      });
+      assert.equal(testConnection.status, 200);
+      assert.deepEqual(await testConnection.json(), { ok: true });
+    }
+    assert.deepEqual(await (await call('/api/setup-status')).json(), {
+      configured: false,
+      setupFlowAvailable: false,
+    });
+    const invalidConnectionTest = await call('/api/setup-test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        service: 'radarr',
+        url: radarrUrl,
+        apiKey: 'invalid-test-key',
+      }),
+    });
+    assert.equal(invalidConnectionTest.status, 400);
+    const invalidSetup = await call('/api/setup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        services: {
+          seerr: { url: seerrUrl, apiKey: 'invalid-test-key' },
+          radarr: { url: radarrUrl, apiKey: 'test-radarr-key' },
+          sonarr: { url: sonarrUrl, apiKey: 'test-sonarr-key' },
+        },
+      }),
+    });
+    assert.equal(invalidSetup.status, 400);
+    assert.deepEqual(await (await call('/api/setup-status')).json(), {
+      configured: false,
+      setupFlowAvailable: false,
+    });
+    const invalidArrSetup = await call('/api/setup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        services: {
+          seerr: { url: seerrUrl, apiKey: 'test-seerr-key' },
+          radarr: { url: radarrUrl, apiKey: 'invalid-test-key' },
+          sonarr: { url: sonarrUrl, apiKey: 'test-sonarr-key' },
+        },
+      }),
+    });
+    assert.equal(invalidArrSetup.status, 400);
+    assert.deepEqual(await (await call('/api/setup-status')).json(), {
+      configured: false,
+      setupFlowAvailable: false,
+    });
+    const setup = await call('/api/setup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        services: {
+          seerr: { url: seerrUrl, apiKey: 'test-seerr-key' },
+          radarr: { url: radarrUrl, apiKey: 'test-radarr-key' },
+          sonarr: { url: sonarrUrl, apiKey: 'test-sonarr-key' },
+        },
+      }),
+    });
+    const setupResult = await setup.json();
+    assert.equal(setup.status, 200, JSON.stringify(setupResult));
+    assert.deepEqual(setupResult, { configured: true });
+    const setupFlow = setup.headers.getSetCookie().find((cookie) => cookie.startsWith('quotarr_setup_flow='));
+    assert.ok(setupFlow, 'initial setup creates a first-run setup cookie');
+    const setupHeaders = { Cookie: setupFlow.split(';', 1)[0] };
+    await appModule.loadSettings();
+    assert.deepEqual(await (await call('/api/setup-status', { headers: setupHeaders })).json(), {
+      configured: true,
+      setupFlowAvailable: true,
+    });
+    assert.equal((await call('/api/setup-onboarding')).status, 401);
+    const setupOnboarding = await call('/api/setup-onboarding', { headers: setupHeaders });
+    assert.equal(setupOnboarding.status, 200);
+    const setupOnboardingData = await setupOnboarding.json();
+    assert.deepEqual(setupOnboardingData.profiles, [
+      { id: '1', name: 'admin' },
+      { id: '2', name: 'regular' },
+    ]);
+    assert.equal((await call('/api/settings')).status, 401);
+    const setupSettings = {
+      services: Object.fromEntries(Object.entries(setupServices).map(([name, service]) => [
+        name,
+        { url: service.url, apiKey: '' },
+      ])),
+      defaultCategory: 'Pre-login setup',
+      caps: {},
+      capActionDefault: 'none',
+      capActions: {},
+      pageSize: 25,
+      seerrPollingIntervalMinutes: 1,
+    };
+    const setupSettingsResponse = await call('/api/setup-onboarding', {
+      method: 'POST',
+      headers: { ...setupHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify(setupSettings),
+    });
+    assert.equal(setupSettingsResponse.status, 200);
+    assert.equal((await setupSettingsResponse.json()).defaultCategory, 'Pre-login setup');
+    await call('/api/setup-onboarding', {
+      method: 'POST',
+      headers: { ...setupHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...setupSettings, defaultCategory: 'Unrequested' }),
+    });
+    const repeatedSetup = await call('/api/setup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        services: {
+          seerr: { url: seerrUrl, apiKey: 'test-seerr-key' },
+          radarr: { url: radarrUrl, apiKey: 'test-radarr-key' },
+          sonarr: { url: sonarrUrl, apiKey: 'test-sonarr-key' },
+        },
+      }),
+    });
+    assert.equal(repeatedSetup.status, 409);
+    const testAfterSetup = await call('/api/setup-test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ service: 'seerr', ...setupServices.seerr }),
+    });
+    assert.equal(testAfterSetup.status, 409);
+    const setupComplete = await call('/api/setup-onboarding/complete', {
+      method: 'POST',
+      headers: setupHeaders,
+    });
+    assert.equal(setupComplete.status, 200);
+    assert.equal((await call('/api/setup-onboarding', { headers: setupHeaders })).status, 401);
+    assert.deepEqual(await (await call('/api/setup-status')).json(), {
+      configured: true,
+      setupFlowAvailable: false,
+    });
     const login = async (username) => {
       const response = await call('/api/login', {
         method: 'POST',
@@ -260,6 +424,11 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     assert.equal((await call('/api/dashboard', { headers: regularHeaders })).status, 200);
     assert.equal((await call('/api/settings', { headers: regularHeaders })).status, 403);
     assert.equal((await call('/api/update', { headers: regularHeaders })).status, 403);
+    assert.equal((await call('/api/services/test', {
+      method: 'POST',
+      headers: { ...regularHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ service: 'seerr', url: seerrUrl }),
+    })).status, 403);
     assert.equal((await call('/api/notifications/test', {
       method: 'POST',
       headers: { ...regularHeaders, 'Content-Type': 'application/json' },
@@ -295,6 +464,25 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     assert.equal(admin.response.status, 200);
     assert.equal(admin.body.user.isAdmin, true);
     const adminHeaders = { Cookie: admin.cookie };
+    for (const [service, config] of Object.entries({
+      seerr: { url: seerrUrl },
+      radarr: { url: radarrUrl },
+      sonarr: { url: sonarrUrl },
+    })) {
+      const response = await call('/api/services/test', {
+        method: 'POST',
+        headers: { ...adminHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ service, ...config }),
+      });
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { ok: true });
+    }
+    const invalidSavedServiceTest = await call('/api/services/test', {
+      method: 'POST',
+      headers: { ...adminHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ service: 'radarr', url: radarrUrl, apiKey: 'invalid-test-key' }),
+    });
+    assert.equal(invalidSavedServiceTest.status, 400);
     const originalFetch = global.fetch;
     const githubUrl = 'https://api.github.com/repos/Gabriel-Velez/Quotarr/commits?per_page=1';
     const latestSha = 'a'.repeat(40);

@@ -37,20 +37,22 @@ Movie posters are from Wikimedia Commons and marked public domain on their file 
 2. From this folder, run `docker compose up -d --build`.
 3. Open [http://127.0.0.1:4173](http://127.0.0.1:4173).
 
-Compose keeps settings and API keys in the persistent `quotarr-data` volume. Use `docker compose down` to stop the app; the volume is preserved. The published port binds to `127.0.0.1` by default. Configure Seerr, Radarr, and Sonarr with addresses reachable from inside the container (for example, `host.docker.internal` for services running on the Docker host). For trusted LAN access, set `QUOTARR_BIND_ADDRESS=0.0.0.0` and `ALLOWED_HOSTS` to the exact hostnames or IP addresses you will use in a `.env` file beside `compose.yaml`. Do not expose the app directly to the internet; use a trusted VPN or HTTPS reverse proxy for remote access.
+Compose keeps settings and API keys in the persistent `quotarr-data` volume. Use `docker compose down` to stop the app; the volume is preserved. The published port binds to `127.0.0.1` by default. On first open, connect Seerr, Radarr, and Sonarr using URLs reachable from inside the container (for example, `host.docker.internal` for services running on the Docker host); Quotarr checks the connections before saving. During first-run setup, configure profile caps and notifications before signing in, or skip them and change them later in Settings. For trusted LAN access, set `QUOTARR_BIND_ADDRESS=0.0.0.0` and `ALLOWED_HOSTS` to the exact hostnames or IP addresses you will use in a `.env` file beside `compose.yaml`. Do not expose the app directly to the internet; use a trusted VPN or HTTPS reverse proxy for remote access.
 
 ## Run locally
 
 1. Install Node.js 20 or newer.
 2. From this folder, run `npm start`.
 3. Open [http://127.0.0.1:4173](http://127.0.0.1:4173).
-4. Open **Settings**, enter each service's base URL and API key, then choose **Save & sync profiles**.
+4. On first open, enter the URLs and API keys for Seerr, Radarr, and Sonarr.
+5. Optionally set profile caps and notifications, skipping either page as needed.
+6. Sign in with your Jellyfin account. You can change caps and notification settings later in Settings.
 
 The app binds to `127.0.0.1` by default. Set `PORT` to change the port.
 
 ## Login
 
-Sign in with the Jellyfin username and password associated with your Seerr account. Quotarr verifies your login through Seerr and does not store your password. Your session remains in memory for up to 12 hours, or until Quotarr restarts.
+On first open, Quotarr guides you through connecting Seerr, Radarr, and Sonarr, then offers storage-cap and notification setup before sign-in. These first-run settings are saved during setup and do not require a Quotarr login; both pages can be skipped and changed later in Settings. Then sign in with the Jellyfin username and password associated with your Seerr account. Quotarr verifies your login through Seerr and does not store your password. Your session remains in memory for up to 12 hours, or until Quotarr restarts.
 
 <p><img src="docs/screenshots/login.png" alt="Quotarr login screen" width="500"></p>
 
