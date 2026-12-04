@@ -1,6 +1,6 @@
 # Quotarr
 
-Quotarr lets you finally see how much storage space every user on your Seerr server is taking up. It's a self-hosted web dashboard that tracks per-user disk usage by combining live request history from Seerr with actual file sizes from Radarr and Sonarr.
+Quotarr is a self-hosted web dashboard that tracks per-user disk usage on your Seerr server by combining live request history from Seerr with actual file sizes from Radarr and Sonarr.
 
 ## Preview
 
@@ -11,54 +11,54 @@ Screenshots use anonymized demo data and public-domain movie posters.
 <small>
 
 Movie posters are from Wikimedia Commons and marked public domain on their file pages:
-[Robin Hood](https://commons.wikimedia.org/wiki/File:Douglas_Fairbanks_Robin_Hood_1922_film_poster.jpg),
-[Metropolis](https://commons.wikimedia.org/wiki/File:Boris_Bilinski_%281900-1948%29_Plakat_f%C3%BCr_den_Film_Metropolis_%281%29.jpg),
-[The Phantom of the Opera](https://commons.wikimedia.org/wiki/File:Phantom_of_the_opera_1925_poster.jpg),
-[The Kid](https://commons.wikimedia.org/wiki/File:The_Kid_%281921%29_poster.jpg),
-[Safety Last!](https://commons.wikimedia.org/wiki/File:Safety_last_poster.jpg),
-[Sunrise: A Song of Two Humans](https://commons.wikimedia.org/wiki/File:Sunrise_%28Fox%2C_1927%29_Window_Card.jpg), and
-[The Cabinet of Dr. Caligari](https://commons.wikimedia.org/wiki/File:The_Cabinet_of_Doctor_Caligari_Movie_poster.jpg),
-[The Lost World](https://commons.wikimedia.org/wiki/File:The_Lost_World_%281925%29_-_film_poster.jpg),
-[The Hunchback of Notre Dame](https://commons.wikimedia.org/wiki/File:The_Hunchback_of_Notre_Dame_-_poster_1923.jpg),
-[The Gold Rush](https://commons.wikimedia.org/wiki/File:Gold_rush_poster.jpg),
-[The General](https://commons.wikimedia.org/wiki/File:Buster_Keaton_in_The_General%3B_poster.jpg),
-[The Cameraman](https://commons.wikimedia.org/wiki/File:The_Cameraman_%28Keaton%29_poster.jpg),
-[The Air Circus](https://commons.wikimedia.org/wiki/File:Air_Circus_poster.jpg),
-[The Lodger](https://commons.wikimedia.org/wiki/File:The_Lodger_%281927_film_poster%29.jpg),
-[The Big Parade](https://commons.wikimedia.org/wiki/File:THE_BIG_PARADE_poster.jpg),
-[The Black Pirate](https://commons.wikimedia.org/wiki/File:Black_Pirate_Poster.jpg),
-[Tillie's Punctured Romance](https://commons.wikimedia.org/wiki/File:Poster_-_Tillie%27s_Punctured_Romance_%281928%29_01.jpg), and
-[The Freshman](https://commons.wikimedia.org/wiki/File:Poster_-_Freshman%2C_The_%281925%29_01.jpg).
+[Robin Hood](https://wikimedia.org),
+[Metropolis](https://wikimedia.org),
+[The Phantom of the Opera](https://wikimedia.org),
+[The Kid](https://wikimedia.org),
+[Safety Last!](https://wikimedia.org),
+[Sunrise: A Song of Two Humans](https://wikimedia.org), and
+[The Cabinet of Dr. Caligari](https://wikimedia.org),
+[The Lost World](https://wikimedia.org),
+[The Hunchback of Notre Dame](https://wikimedia.org),
+[The Gold Rush](https://wikimedia.org),
+[The General](https://wikimedia.org),
+[The Cameraman](https://wikimedia.org),
+[The Air Circus](https://wikimedia.org),
+[The Lodger](https://wikimedia.org),
+[The Big Parade](https://wikimedia.org),
+[The Black Pirate](https://wikimedia.org),
+[Tillie's Punctured Romance](https://wikimedia.org), and
+[The Freshman](https://wikimedia.org).
 </small>
 
-## Run with Docker
+## Quick Start
+
+### Run with Docker
 
 1. Install Docker with the Compose plugin.
-2. From this folder, run `docker compose up -d --build`.
+2. Run `docker compose up -d --build` from this folder (`docker compose down` stops the app while preserving your `quotarr-data` volume).
 3. Open [http://127.0.0.1:4173](http://127.0.0.1:4173).
 
-Compose keeps settings and API keys in the persistent `quotarr-data` volume. Use `docker compose down` to stop the app; the volume is preserved. The published port binds to `127.0.0.1` by default. On first open, connect Seerr, Radarr, and Sonarr using URLs reachable from inside the container (for example, `host.docker.internal` for services running on the Docker host); Quotarr checks the connections before saving. During first-run setup, configure profile caps and notifications before signing in, or skip them and change them later in Settings. For trusted LAN access, set `QUOTARR_BIND_ADDRESS=0.0.0.0` and `ALLOWED_HOSTS` to the exact hostnames or IP addresses you will use in a `.env` file beside `compose.yaml`. Do not expose the app directly to the internet; use a trusted VPN or HTTPS reverse proxy for remote access.
+> **Docker tip:** Use URLs reachable from inside the container (such as `host.docker.internal`) when connecting Seerr, Radarr, and Sonarr.
 
-## Run locally
+### Run Locally
 
 1. Install Node.js 20 or newer.
-2. From this folder, run `npm start`.
+2. Run `npm start` from this folder (set `PORT` to change from `4173`).
 3. Open [http://127.0.0.1:4173](http://127.0.0.1:4173).
-4. On first open, enter the URLs and API keys for Seerr, Radarr, and Sonarr.
-5. Create a Seerr recovery password, then optionally set profile caps and notifications, skipping either optional page as needed.
-6. Sign in with your Jellyfin account. You can change the recovery password, caps, and notification settings later in Settings.
 
-The app binds to `127.0.0.1` by default. Set `PORT` to change the port.
+## First-Run Setup & Login
 
-## Login
-
-On first open, Quotarr guides you through connecting Seerr, Radarr, and Sonarr, creating a required non-empty recovery password with no strength or length requirements, then offers storage-cap and notification setup before sign-in. The recovery password is separate from Jellyfin and is stored as a salted scrypt hash. If Seerr becomes unreachable, use it from the sign-in screen to update only Seerr's URL and API key; Quotarr tests the replacement connection before saving it. Existing installations can set or replace the recovery password in Settings. Storage caps and notifications can be skipped and changed later in Settings. Then sign in with the Jellyfin username and password associated with your Seerr account. Quotarr verifies your login through Seerr and does not store your password. Your session remains in memory for up to 12 hours, or until Quotarr restarts.
+1. **Connect Services:** Enter and test the URLs and API keys for Seerr, Radarr, and Sonarr.
+2. **Recovery Password:** Create a required recovery password (any non-empty string, stored as a salted scrypt hash). If Seerr goes offline later, use this on the login screen to update Seerr's URL and API key.
+3. **Caps & Notifications (Optional):** Configure storage caps and alerts now, or skip and set them up later in **Settings**.
+4. **Sign In:** Log in with the Jellyfin account linked to your Seerr profile. Quotarr verifies credentials through Seerr without storing your password, keeping sessions in memory for up to 12 hours or until restart.
 
 <p><img src="docs/screenshots/login.png" alt="Quotarr login screen" width="500"></p>
 
-## Settings
+## Settings & Features
 
-Seerr administrators can manage app-wide connections, caps, notifications, and media settings. Other signed-in users can open Settings to configure their own notification services and alert threshold, and choose their own entries-per-page preference. Personal preferences are stored separately per Seerr account; personal notification services receive alerts only for that account's profile cap.
+Seerr admins manage global connections, storage caps, notifications, and media tools. Regular users can configure personal alert thresholds, notification channels, and entries-per-page preferences.
 
 | Settings tab       | Screenshot                                                                                                                     |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -68,24 +68,29 @@ Seerr administrators can manage app-wide connections, caps, notifications, and m
 | Delete media       | <img src="docs/screenshots/settings-delete.png" alt="Delete media" width="320">                                                |
 | Updates            | <img src="docs/screenshots/settings-updates.png" alt="Updates" width="320">                                                    |
 
-### Storage
+### Storage Caps
 
-Set a storage cap per profile and choose a global action for full-cap users: remove request access, disable auto-approval, or remove 4K request access. Each profile can override the default or choose no action. Quotarr restores the affected Seerr permissions when usage drops below the cap or the action no longer applies; Seerr administrators are never restricted.
+- Set storage limits per profile and choose a global restriction when full: **remove request access**, **disable auto-approval**, or **remove 4K request access** (overridable per profile).
+- Permissions automatically restore when usage drops below the cap. Seerr administrators are never restricted.
+
+### Notifications
+
+- Alerts trigger at a warning threshold (80% default) and when a profile hits its cap during scheduled polls or manual refreshes.
+- **Supported Providers:** Email (SMTP), Web Push, Discord, Gotify, ntfy.sh, Pushbullet, Pushover, Slack, Telegram, and Webhooks.
+
+### Networking & Security
+
+- Quotarr binds to `127.0.0.1` by default.
+- For trusted LAN access, set `QUOTARR_BIND_ADDRESS=0.0.0.0` (Docker) or `HOST=0.0.0.0` (local) and list exact hostnames/IPs in `ALLOWED_HOSTS`.
+- Use a VPN or HTTPS reverse proxy for remote access rather than exposing the port directly to the internet.
 
 ### Updates
 
-Check for new versions in Settings → Updates → Check for updates. This checks GitHub for newer commits without changing your files—stop the app before updating:
+Check for newer commits in **Settings → Updates → Check for updates**, then stop the app and update:
 
-- npm: git pull && npm install && npm start
-- Docker: git pull && docker compose up -d --build (your data and settings are preserved)
-
-### Notifications & Networking
-
-Administrators can configure app-wide storage-cap alerts in Settings → Notifications. Quotarr checks usage automatically on its polling schedule and whenever data refreshes, sending alerts at the warning threshold (80% default) and when a profile hits its cap. Other signed-in users can configure personal notification services and thresholds in Settings → Notifications; those services receive alerts only about the signed-in user's own storage cap.
-
-- Supported Providers: Email (SMTP), Web Push, Discord, Gotify, ntfy.sh, Pushbullet, Pushover, Slack, Telegram, and Webhooks.
-- Security & LAN Access: Quotarr binds to localhost by default. For LAN access, set HOST=0.0.0.0 and list your exact hostnames/IPs in ALLOWED_HOSTS. Use a VPN or HTTPS reverse proxy for remote access rather than exposing the port directly.
+- **Docker:** `git pull && docker compose up -d --build` (data and settings are preserved)
+- **Local (npm):** `git pull && npm install && npm start`
 
 ## Tests
 
-Run `npm test` for assignment, profile-order, authentication, and request-history tests.
+Run `npm test` to execute assignment, profile-order, authentication, and request-history tests.
