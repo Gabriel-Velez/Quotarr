@@ -58,15 +58,16 @@ Movie posters are from Wikimedia Commons and marked public domain on their file 
 
 ## Settings & Features
 
-Seerr admins manage global connections, storage caps, notifications, and media tools. Regular users can configure personal alert thresholds, notification channels, and entries-per-page preferences.
+### Screenshots
 
-| Settings tab       | Screenshot                                                                                                                     |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| Connections & caps | <img src="docs/screenshots/settings.png" alt="Connections and storage caps with action options expanded" width="320">          |
-| Notifications      | <img src="docs/screenshots/settings-notifications.png" alt="Notification settings with provider choices expanded" width="320"> |
-| Reassign media     | <img src="docs/screenshots/settings-reassign.png" alt="Reassign media" width="320">                                            |
-| Delete media       | <img src="docs/screenshots/settings-delete.png" alt="Delete media" width="320">                                                |
-| Updates            | <img src="docs/screenshots/settings-updates.png" alt="Updates" width="320">                                                    |
+| Settings tab        | Screenshot                                                                                                                     |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Connections & caps  | <img src="docs/screenshots/settings.png" alt="Connections and storage caps with action options expanded" width="320">          |
+| Recovery & defaults | <img src="docs/screenshots/settings-recovery.png" alt="Seerr recovery password and default category settings" width="320">     |
+| Notifications       | <img src="docs/screenshots/settings-notifications.png" alt="Notification settings with provider choices expanded" width="320"> |
+| Reassign media      | <img src="docs/screenshots/settings-reassign.png" alt="Reassign media" width="320">                                            |
+| Delete media        | <img src="docs/screenshots/settings-delete.png" alt="Delete media" width="320">                                                |
+| Updates             | <img src="docs/screenshots/settings-updates.png" alt="Updates" width="320">                                                    |
 
 ### Storage Caps
 
@@ -90,6 +91,12 @@ Check for newer commits in **Settings → Updates → Check for updates**, then 
 
 - **Docker:** `git pull && docker compose up -d --build` (data and settings are preserved)
 - **Local (npm):** `git pull && npm install && npm start`
+
+### Seerr Recovery Password
+
+- Create or change it in **Settings → Recovery & defaults**. It is separate from your Jellyfin password, and any non-empty password is accepted.
+- If Seerr is unreachable, an administrator can use **Admin Controls → Repair Seerr** on the sign-in screen to verify the recovery password and update Seerr's URL and API key. The replacement connection is tested before it is saved.
+- Quotarr stores a salted scrypt hash; the recovery password cannot be retrieved.
 
 ## Tests
 
