@@ -710,6 +710,7 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     assert.equal(safeSettings.capActionDefault, 'none');
     assert.equal(Object.hasOwn(safeSettings, 'capPermissionStates'), false);
     assert.equal(safeSettings.seerrPollingIntervalMinutes, 1);
+    assert.equal(safeSettings.progressBarThresholdPercent, 80);
     assert.equal(safeSettings.notifications.thresholdPercent, 80);
     assert.equal(safeSettings.notifications.enabled, true);
     assert.equal(safeSettings.notifications.providers.discord.length, 0);
@@ -718,6 +719,35 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
       Array(10).fill(0),
     );
     assert.equal(JSON.stringify(safeSettings).includes('vapidPrivateKey'), false);
+    const saveProgressBarThreshold = async (threshold) => call('/api/settings', {
+      method: 'POST',
+      headers: { ...adminHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        services: {
+          seerr: { url: seerrUrl, apiKey: '' },
+          radarr: { url: radarrUrl, apiKey: '' },
+          sonarr: { url: sonarrUrl, apiKey: '' },
+        },
+        defaultCategory: 'Unrequested',
+        progressBarThresholdPercent: threshold,
+      }),
+    });
+    const updatedProgressBarThreshold = await saveProgressBarThreshold(65);
+    assert.equal(updatedProgressBarThreshold.status, 200);
+    const updatedProgressBarSettings = await updatedProgressBarThreshold.json();
+    assert.equal(updatedProgressBarSettings.progressBarThresholdPercent, 65);
+    assert.equal(updatedProgressBarSettings.notifications.thresholdPercent, 80);
+    const savedProgressBarSettings = JSON.parse(
+      await fs.readFile(path.join(dataDir, 'settings.json'), 'utf8'),
+    );
+    assert.equal(savedProgressBarSettings.progressBarThresholdPercent, 65);
+    for (const invalidThreshold of [0, 101]) {
+      const invalidProgressBarThreshold = await saveProgressBarThreshold(invalidThreshold);
+      assert.equal(invalidProgressBarThreshold.status, 400);
+    }
+    const thresholdDashboard = await (await call('/api/dashboard', { headers: regularHeaders })).json();
+    assert.equal(thresholdDashboard.progressBarThresholdPercent, 65);
+    assert.equal((await saveProgressBarThreshold(80)).status, 200);
     const invalidPollingInterval = await call('/api/settings', {
       method: 'POST',
       headers: { ...adminHeaders, 'Content-Type': 'application/json' },

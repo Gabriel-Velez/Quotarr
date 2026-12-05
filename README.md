@@ -73,6 +73,7 @@ Movie posters are from Wikimedia Commons and marked public domain on their file 
 
 - Set storage limits per profile and choose a global restriction when full: **remove request access**, **disable auto-approval**, or **remove 4K request access** (overridable per profile).
 - Permissions automatically restore when usage drops below the cap. Seerr administrators are never restricted.
+- Set when profile storage bars turn orange independently of notification alerts (80% by default).
 
 ### Notifications
 

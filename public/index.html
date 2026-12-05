@@ -513,6 +513,33 @@
             <section class="panel">
               <div class="panel-heading">
                 <div>
+                  <p class="eyebrow">STORAGE USAGE</p>
+                  <h2>Storage bar warning</h2>
+                </div>
+              </div>
+              <p class="form-intro">
+                Turn profile storage bars orange at this percentage of their cap. This is separate
+                from notification thresholds.
+              </p>
+              <div class="default-category-fields">
+                <label class="filter-field" for="progress-bar-threshold">
+                  Orange warning at (%)
+                  <input
+                    id="progress-bar-threshold"
+                    type="number"
+                    min="1"
+                    max="100"
+                    step="1"
+                    required
+                    value="80"
+                  />
+                </label>
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-heading">
+                <div>
                   <p class="eyebrow">UNREQUESTED MEDIA</p>
                   <h2>Default category</h2>
                 </div>

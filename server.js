@@ -78,6 +78,7 @@ const DEFAULTS = {
     sonarr: { url: '', apiKey: '' },
   },
   defaultCategory: 'Unrequested',
+  progressBarThresholdPercent: 80,
   caps: {},
   capActionDefault: 'none',
   capActions: {},
@@ -290,6 +291,11 @@ async function loadSettings() {
       ...DEFAULTS,
       ...saved,
       services: { ...DEFAULTS.services, ...saved.services },
+      progressBarThresholdPercent: Number.isInteger(saved.progressBarThresholdPercent)
+        && saved.progressBarThresholdPercent >= 1
+        && saved.progressBarThresholdPercent <= 100
+        ? saved.progressBarThresholdPercent
+        : DEFAULTS.progressBarThresholdPercent,
       caps: saved.caps || {},
       capActionDefault: CAP_ACTIONS.has(saved.capActionDefault)
         ? saved.capActionDefault
@@ -479,6 +485,7 @@ function safeSettings() {
       ]),
     ),
     defaultCategory: settings.defaultCategory,
+    progressBarThresholdPercent: settings.progressBarThresholdPercent,
     caps: settings.caps,
     capActionDefault: settings.capActionDefault,
     capActions: settings.capActions,
@@ -1309,6 +1316,7 @@ async function getDashboard(includeDeleted = false, pageSize = settings.pageSize
     profiles: defaultProfile ? [...profiles, defaultProfile] : profiles,
     caps: settings.caps,
     pageSize,
+    progressBarThresholdPercent: settings.progressBarThresholdPercent,
   };
   if (includeDeleted) dashboard.deletedItems = deletedItems;
   return dashboard;
@@ -1447,6 +1455,14 @@ async function saveClientSettings(request) {
   if (!defaultCategory || defaultCategory.length > 60) {
     throw new Error('Default category must contain between 1 and 60 characters.');
   }
+  const progressBarThresholdPercent = body.progressBarThresholdPercent === undefined
+    ? settings.progressBarThresholdPercent
+    : Number(body.progressBarThresholdPercent);
+  if (!Number.isInteger(progressBarThresholdPercent)
+    || progressBarThresholdPercent < 1
+    || progressBarThresholdPercent > 100) {
+    throw new Error('Progress bar threshold must be a whole number between 1 and 100 percent.');
+  }
   const caps = {};
   for (const [profileId, value] of Object.entries(body.caps || {})) {
     if (profileId.length > 100) continue;
@@ -1496,6 +1512,7 @@ async function saveClientSettings(request) {
     ...settings,
     services,
     defaultCategory,
+    progressBarThresholdPercent,
     caps,
     capActionDefault,
     capActions,

@@ -1010,7 +1010,11 @@ function renderDashboard(data) {
 }
 
 function updateProgressThresholdColors() {
-  const threshold = Number(state.settings?.notifications?.thresholdPercent) || 80;
+  const threshold = Number(
+    state.settings?.progressBarThresholdPercent
+      ?? state.dashboard?.progressBarThresholdPercent
+      ?? 80,
+  );
   document.querySelectorAll(".progress-fill[data-percent]").forEach((fill) => {
     fill.classList.toggle("threshold-alert", Number(fill.dataset.percent) >= threshold);
   });
@@ -1167,6 +1171,7 @@ async function loadSettings(endpoint = "/api/settings") {
     byId(`${name}-status`).classList.toggle("configured", service.configured);
   });
   byId("default-category").value = state.settings.defaultCategory || "Unrequested";
+  byId("progress-bar-threshold").value = String(state.settings.progressBarThresholdPercent || 80);
   byId("page-size").value = String(state.settings.pageSize || 25);
   byId("seerr-polling-interval").value = String(state.settings.seerrPollingIntervalMinutes || 1);
   renderCapList(
@@ -1226,6 +1231,7 @@ async function saveSettings(sync, notice = activeSettingsNotice(), endpoint = ac
       body: JSON.stringify({
         services,
         defaultCategory: byId("default-category").value,
+        progressBarThresholdPercent: Number(byId("progress-bar-threshold").value),
         caps,
         capActionDefault: byId("cap-action-default").value,
         capActions,
