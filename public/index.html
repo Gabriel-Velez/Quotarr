@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#111827" />
     <title>Quotarr</title>
     <link rel="icon" type="image/png" href="/quotarr.png" />
-    <link rel="stylesheet" href="/styles.css?v=20261203-personal-notifications" />
-    <script src="/app.js?v=20261203-personal-notifications" defer></script>
+    <link rel="stylesheet" href="/styles.css?v=20261204-admin-repair" />
+    <script src="/app.js?v=20261204-admin-repair" defer></script>
   </head>
   <body>
     <div class="app-shell">
@@ -175,48 +175,60 @@
               Authentication is verified by Seerr. Passwords are not stored by Quotarr.
             </p>
           </form>
-          <button id="show-seerr-recovery" class="button button-quiet recovery-link" type="button" hidden>
-            Can't reach Seerr? Repair the connection
-          </button>
-          <form id="seerr-recovery-form" class="login-card recovery-card" hidden>
-            <p class="eyebrow">ACCOUNT RECOVERY</p>
-            <h2>Repair Seerr connection</h2>
-            <p class="subheading">
-              Use the recovery password you created during setup. This only changes Seerr's URL
-              and API key, and the new connection must be reachable from Quotarr.
-            </p>
-            <div id="seerr-recovery-notice" class="notice" role="status" hidden></div>
-            <label for="login-recovery-password">Recovery password</label>
-            <input
-              id="login-recovery-password"
-              type="password"
-              autocomplete="current-password"
-              required
-            />
-            <label for="recovery-seerr-url">New Seerr URL</label>
-            <input
-              id="recovery-seerr-url"
-              type="url"
-              placeholder="http://localhost:5055"
-              autocomplete="url"
-              required
-              maxlength="2048"
-            />
-            <label for="recovery-seerr-key">New Seerr API key</label>
-            <input
-              id="recovery-seerr-key"
-              type="password"
-              autocomplete="new-password"
-              required
-              maxlength="4096"
-            />
-            <button id="repair-seerr-button" class="button button-primary button-wide" type="submit">
-              Test and update Seerr
-            </button>
-            <button id="cancel-seerr-recovery" class="button button-quiet button-wide" type="button">
-              Cancel
-            </button>
-          </form>
+          <details id="seerr-recovery-panel" class="recovery-admin-panel" hidden>
+            <summary>
+              <span class="recovery-admin-label">ADMIN CONTROLS</span>
+              <span class="recovery-admin-title">Repair Seerr</span>
+              <svg class="recovery-admin-chevron" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="m4 6 4 4 4-4" />
+              </svg>
+            </summary>
+            <div class="recovery-admin-content">
+              <p>
+                This repair is for the Seerr administrator who knows the recovery password. It
+                changes only Seerr's URL and API key.
+              </p>
+              <label class="recovery-admin-acknowledgement" for="seerr-recovery-acknowledge">
+                <input id="seerr-recovery-acknowledge" type="checkbox" />
+                <span>OK, I’m the administrator and have the recovery password.</span>
+              </label>
+              <div id="seerr-recovery-password-step" hidden>
+                <label for="login-recovery-password">Recovery password</label>
+                <input
+                  id="login-recovery-password"
+                  type="password"
+                  autocomplete="current-password"
+                />
+                <button id="verify-seerr-recovery" class="button button-secondary button-wide" type="button">
+                  Verify password
+                </button>
+                <div id="seerr-recovery-notice" class="notice" role="status" hidden></div>
+              </div>
+              <div id="seerr-recovery-settings-step" hidden>
+                <label for="recovery-seerr-url">New Seerr URL</label>
+                <input
+                  id="recovery-seerr-url"
+                  type="url"
+                  placeholder="http://localhost:5055"
+                  autocomplete="url"
+                  maxlength="2048"
+                />
+                <label for="recovery-seerr-key">New Seerr API key</label>
+                <input
+                  id="recovery-seerr-key"
+                  type="password"
+                  autocomplete="new-password"
+                  maxlength="4096"
+                />
+                <button id="repair-seerr-button" class="button button-primary button-wide" type="button">
+                  Test and update Seerr
+                </button>
+                <button id="cancel-seerr-recovery" class="button button-quiet button-wide" type="button">
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </details>
         </section>
 
         <section id="dashboard-view" hidden>

@@ -1525,13 +1525,103 @@ input::placeholder {
 .login-card button {
   margin-top: 18px;
 }
-.recovery-link {
-  display: block;
+.recovery-admin-panel {
+  width: min(420px, 100%);
   margin: -8vh auto 12vh;
+  overflow: hidden;
+  border: 1px solid rgba(255, 171, 83, 0.5);
+  border-radius: 10px;
+  background: rgba(110, 63, 23, 0.28);
+  color: #ffd3a6;
 }
-.recovery-card h2 {
-  margin-bottom: 8px;
-  font-size: 21px;
+.recovery-admin-panel summary {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 14px 16px;
+  cursor: pointer;
+  list-style: none;
+}
+.recovery-admin-panel summary::-webkit-details-marker {
+  display: none;
+}
+.recovery-admin-label {
+  grid-column: 1;
+  color: #ffbd7d;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+.recovery-admin-title {
+  grid-column: 1;
+  color: #fff0df;
+  font-size: 13px;
+  font-weight: 700;
+}
+.recovery-admin-chevron {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+  transition: transform 160ms ease;
+}
+.recovery-admin-panel[open] .recovery-admin-chevron {
+  transform: rotate(180deg);
+}
+.recovery-admin-content {
+  padding: 0 16px 16px;
+  color: #f0cba6;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.recovery-admin-content > p {
+  margin: 0 0 14px;
+}
+.recovery-admin-content label:not(.recovery-admin-acknowledgement) {
+  display: block;
+  margin: 14px 0 6px;
+  color: #ffe0c0;
+  font-size: 11px;
+  font-weight: 600;
+}
+.recovery-admin-content input:not([type="checkbox"]) {
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 171, 83, 0.35);
+  border-radius: 6px;
+  outline: 0;
+  background: #1b1b1b;
+  color: var(--text);
+  font-size: 12px;
+}
+.recovery-admin-content input:not([type="checkbox"]):focus {
+  border-color: #ffab53;
+  box-shadow: 0 0 0 2px rgba(255, 171, 83, 0.14);
+}
+.recovery-admin-acknowledgement {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: #ffe0c0;
+  cursor: pointer;
+}
+.recovery-admin-acknowledgement input {
+  margin: 3px 0 0;
+  accent-color: #ffab53;
+}
+.recovery-admin-content button {
+  margin-top: 14px;
+}
+.recovery-admin-content .notice {
+  margin-top: 12px;
+  color: #ffb0aa;
 }
 .login-footnote {
   margin: 15px 0 0;

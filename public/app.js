@@ -20,6 +20,7 @@ const state = {
   deletedItems: [],
   onboardingStep: 0,
   recoveryPasswordConfigured: false,
+  seerrRecoveryPassword: "",
   personalSettings: false,
   notificationTouchPress: null,
   notificationPointerPress: null,
@@ -311,7 +312,7 @@ async function api(url, options = {}) {
   }
   if (!response.ok) {
     if (response.status === 401 && url !== "/api/login" && url !== "/api/session"
-      && url !== "/api/recover-seerr"
+      && !url.startsWith("/api/recover-seerr")
       && !url.startsWith("/api/setup-onboarding")) {
       showLogin("Your Seerr sign-in expired. Sign in again to continue.");
     }
@@ -414,12 +415,30 @@ function showLogin(message = "") {
   byId("settings-tab").hidden = true;
   setView("login");
   byId("login-form").hidden = false;
-  byId("show-seerr-recovery").hidden = !state.recoveryPasswordConfigured;
-  byId("seerr-recovery-form").hidden = true;
-  byId("seerr-recovery-form").reset();
+  byId("seerr-recovery-panel").hidden = true;
+  byId("seerr-recovery-panel").open = false;
+  byId("seerr-recovery-acknowledge").checked = false;
+  byId("seerr-recovery-password-step").hidden = true;
+  byId("seerr-recovery-settings-step").hidden = true;
+  byId("login-recovery-password").value = "";
+  byId("recovery-seerr-url").value = "";
+  byId("recovery-seerr-key").value = "";
+  state.seerrRecoveryPassword = "";
   showNotice(byId("login-notice"), message);
   showNotice(byId("seerr-recovery-notice"), "");
   showNotice(byId("update-notice"), "");
+  void updateSeerrRepairAvailability();
+}
+
+async function updateSeerrRepairAvailability() {
+  if (!state.recoveryPasswordConfigured) return;
+  try {
+    const result = await api("/api/seerr-repair-availability");
+    if (byId("login-view").hidden || state.user) return;
+    byId("seerr-recovery-panel").hidden = result.repairAvailable !== true;
+  } catch (error) {
+    showNotice(byId("login-notice"), `Could not check the Seerr connection: ${error.message}`);
+  }
 }
 
 function showSetup(message = "") {
@@ -2273,21 +2292,60 @@ byId("login-form").addEventListener("submit", async (event) => {
     button.disabled = false;
   }
 });
-byId("show-seerr-recovery").addEventListener("click", () => {
-  byId("login-form").hidden = true;
-  byId("show-seerr-recovery").hidden = true;
-  byId("seerr-recovery-form").hidden = false;
-  byId("login-recovery-password").focus();
+byId("seerr-recovery-acknowledge").addEventListener("change", (event) => {
+  byId("seerr-recovery-password-step").hidden = !event.target.checked;
+  byId("seerr-recovery-settings-step").hidden = true;
+  byId("login-recovery-password").value = "";
+  byId("recovery-seerr-url").value = "";
+  byId("recovery-seerr-key").value = "";
+  state.seerrRecoveryPassword = "";
+  showNotice(byId("seerr-recovery-notice"), "");
+  if (event.target.checked) byId("login-recovery-password").focus();
 });
-byId("cancel-seerr-recovery").addEventListener("click", () => {
-  byId("seerr-recovery-form").reset();
-  byId("seerr-recovery-form").hidden = true;
-  byId("login-form").hidden = false;
-  byId("show-seerr-recovery").hidden = !state.recoveryPasswordConfigured;
+byId("seerr-recovery-panel").addEventListener("toggle", () => {
+  if (byId("seerr-recovery-panel").open) return;
+  byId("seerr-recovery-acknowledge").checked = false;
+  byId("seerr-recovery-password-step").hidden = true;
+  byId("seerr-recovery-settings-step").hidden = true;
+  byId("login-recovery-password").value = "";
+  byId("recovery-seerr-url").value = "";
+  byId("recovery-seerr-key").value = "";
+  state.seerrRecoveryPassword = "";
   showNotice(byId("seerr-recovery-notice"), "");
 });
-byId("seerr-recovery-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
+byId("verify-seerr-recovery").addEventListener("click", async () => {
+  const button = byId("verify-seerr-recovery");
+  button.disabled = true;
+  showNotice(byId("seerr-recovery-notice"), "");
+  try {
+    const password = byId("login-recovery-password").value;
+    await api("/api/recover-seerr/verify", {
+      method: "POST",
+      body: JSON.stringify({ password }),
+    });
+    state.seerrRecoveryPassword = password;
+    byId("login-recovery-password").value = "";
+    byId("seerr-recovery-password-step").hidden = true;
+    byId("seerr-recovery-settings-step").hidden = false;
+    byId("recovery-seerr-url").focus();
+  } catch (error) {
+    showNotice(byId("seerr-recovery-notice"), error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+byId("cancel-seerr-recovery").addEventListener("click", () => {
+  byId("seerr-recovery-panel").open = false;
+  byId("seerr-recovery-acknowledge").checked = false;
+  byId("seerr-recovery-password-step").hidden = true;
+  byId("seerr-recovery-settings-step").hidden = true;
+  byId("login-recovery-password").value = "";
+  byId("recovery-seerr-url").value = "";
+  byId("recovery-seerr-key").value = "";
+  state.seerrRecoveryPassword = "";
+  showNotice(byId("seerr-recovery-notice"), "");
+});
+byId("repair-seerr-button").addEventListener("click", async () => {
   const button = byId("repair-seerr-button");
   button.disabled = true;
   showNotice(byId("seerr-recovery-notice"), "");
@@ -2295,15 +2353,17 @@ byId("seerr-recovery-form").addEventListener("submit", async (event) => {
     await api("/api/recover-seerr", {
       method: "POST",
       body: JSON.stringify({
-        password: byId("login-recovery-password").value,
+        password: state.seerrRecoveryPassword,
         url: byId("recovery-seerr-url").value.trim(),
         apiKey: byId("recovery-seerr-key").value.trim(),
       }),
     });
-    byId("seerr-recovery-form").reset();
-    byId("seerr-recovery-form").hidden = true;
-    byId("login-form").hidden = false;
-    byId("show-seerr-recovery").hidden = false;
+    byId("seerr-recovery-panel").hidden = true;
+    byId("seerr-recovery-panel").open = false;
+    byId("seerr-recovery-acknowledge").checked = false;
+    byId("seerr-recovery-password-step").hidden = true;
+    byId("seerr-recovery-settings-step").hidden = true;
+    state.seerrRecoveryPassword = "";
     showNotice(byId("login-notice"), "Seerr connection updated. You can now sign in.");
   } catch (error) {
     showNotice(byId("seerr-recovery-notice"), error.message);

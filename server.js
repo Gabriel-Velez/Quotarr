@@ -168,6 +168,45 @@ async function verifyRecoveryPassword(password) {
   return crypto.timingSafeEqual(candidate, record.hash);
 }
 
+async function isSeerrRepairAvailable() {
+  if (!isRecoveryPasswordConfigured()) return false;
+  const service = settings.services.seerr;
+  if (!service.url || !service.apiKey) return true;
+
+  let url;
+  try {
+    url = validateUrl(service.url, 'Seerr');
+  } catch {
+    return true;
+  }
+  const definition = INITIAL_SERVICE_DEFINITIONS.seerr;
+  try {
+    await validateInitialService(
+      'Seerr',
+      url,
+      service.apiKey,
+      definition.path,
+      definition.isValidResponse,
+    );
+    return false;
+  } catch (error) {
+    if (error instanceof HttpError) return true;
+    throw error;
+  }
+}
+
+async function verifySeerrRecoveryPassword(request) {
+  if (!isRecoveryPasswordConfigured()) {
+    throw new HttpError(409, 'A Seerr recovery password has not been configured.');
+  }
+  checkLoginRateLimit(request, 'recovery');
+  const body = await readJson(request);
+  if (!(await verifyRecoveryPassword(body?.password))) {
+    throw new HttpError(401, 'The recovery password is incorrect.');
+  }
+  return { ok: true };
+}
+
 function normalizeProviderInstances(id, savedValue) {
   const isProvider = (value) => value && typeof value === 'object' && !Array.isArray(value);
   const hasSavedValues = isProvider(savedValue) && Object.entries(savedValue).some(([key, value]) => {
@@ -745,8 +784,8 @@ async function clearSetupFlowState(response) {
   if (response) clearSetupFlowCookie(response);
 }
 
-function checkLoginRateLimit(request) {
-  const key = request.socket.remoteAddress || 'unknown';
+function checkLoginRateLimit(request, scope = 'login') {
+  const key = `${scope}:${request.socket.remoteAddress || 'unknown'}`;
   const now = Date.now();
   const recent = (loginAttempts.get(key) || []).filter((timestamp) => now - timestamp < 15 * 60 * 1000);
   if (recent.length >= 8) throw new HttpError(429, 'Too many sign-in attempts. Try again in 15 minutes.');
@@ -891,7 +930,7 @@ async function repairSeerrConnection(request) {
   if (!isRecoveryPasswordConfigured()) {
     throw new HttpError(409, 'A Seerr recovery password has not been configured.');
   }
-  checkLoginRateLimit(request);
+  checkLoginRateLimit(request, 'recovery');
   const body = await readJson(request);
   if (!(await verifyRecoveryPassword(body?.password))) {
     throw new HttpError(401, 'The recovery password is incorrect.');
@@ -2104,6 +2143,11 @@ const server = http.createServer(async (request, response) => {
         setupFlowAvailable: Boolean(activeSetupFlowId(request)),
       });
     }
+    if (request.method === 'GET' && url.pathname === '/api/seerr-repair-availability') {
+      return jsonResponse(response, 200, {
+        repairAvailable: await isSeerrRepairAvailable(),
+      });
+    }
     if (request.method === 'POST' && url.pathname === '/api/setup') {
       return jsonResponse(response, 200, await setupInitialServices(request, response));
     }
@@ -2137,6 +2181,9 @@ const server = http.createServer(async (request, response) => {
     }
     if (request.method === 'POST' && url.pathname === '/api/recover-seerr') {
       return jsonResponse(response, 200, await repairSeerrConnection(request));
+    }
+    if (request.method === 'POST' && url.pathname === '/api/recover-seerr/verify') {
+      return jsonResponse(response, 200, await verifySeerrRecoveryPassword(request));
     }
     if (request.method === 'POST' && url.pathname === '/api/login') {
       if (activeSetupFlowId(request) && !isRecoveryPasswordConfigured()) {

@@ -107,6 +107,7 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     deployment: process.env.QUOTARR_DEPLOYMENT,
   };
   const seerrSessions = new Map();
+  let seerrApiUnavailable = false;
   const seerrRequests = [{
     id: 11,
     type: 'movie',
@@ -160,6 +161,7 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
       return session ? respond(response, 200, session) : respond(response, 401, { error: 'unauthenticated' });
     }
     if (url.pathname === '/api/v1/user') {
+      if (seerrApiUnavailable) return respond(response, 503, { error: 'unavailable' });
       if (request.headers['x-api-key'] !== 'test-seerr-key') {
         return respond(response, 401, { error: 'invalid api key' });
       }
@@ -248,6 +250,10 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     assert.match(await (await call('/')).text(), /id="settings-updates"/);
     assert.match(await (await call('/')).text(), /id="setup-form"/);
     assert.match(await (await call('/')).text(), /id="onboarding-dialog"/);
+    const loginHtml = await (await call('/')).text();
+    assert.match(loginHtml, /id="seerr-recovery-panel"/);
+    assert.match(loginHtml, /id="seerr-recovery-acknowledge"/);
+    assert.doesNotMatch(loginHtml, /Can't reach Seerr\? Repair the connection/);
     assert.match(await (await call('/')).text(), /data-test-setup-service="seerr"/);
     assert.match(await (await call('/')).text(), /data-test-setup-service="radarr"/);
     assert.match(await (await call('/')).text(), /data-test-setup-service="sonarr"/);
@@ -337,6 +343,9 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     const setupResult = await setup.json();
     assert.equal(setup.status, 200, JSON.stringify(setupResult));
     assert.deepEqual(setupResult, { configured: true });
+    assert.deepEqual(await (await call('/api/seerr-repair-availability')).json(), {
+      repairAvailable: false,
+    });
     const setupFlow = setup.headers.getSetCookie().find((cookie) => cookie.startsWith('quotarr_setup_flow='));
     assert.ok(setupFlow, 'initial setup creates a first-run setup cookie');
     const setupHeaders = { Cookie: setupFlow.split(';', 1)[0] };
@@ -404,6 +413,26 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     const savedRecovery = JSON.parse(await fs.readFile(path.join(dataDir, 'settings.json'), 'utf8'));
     assert.equal(savedRecovery.recoveryPassword.algorithm, 'scrypt');
     assert.notEqual(savedRecovery.recoveryPassword.hash, recoveryPassword);
+    assert.deepEqual(await (await call('/api/seerr-repair-availability')).json(), {
+      repairAvailable: false,
+    });
+    seerrApiUnavailable = true;
+    assert.deepEqual(await (await call('/api/seerr-repair-availability')).json(), {
+      repairAvailable: true,
+    });
+    seerrApiUnavailable = false;
+    const rejectedRecoveryVerification = await call('/api/recover-seerr/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'wrong-password' }),
+    });
+    assert.equal(rejectedRecoveryVerification.status, 401);
+    const acceptedRecoveryVerification = await call('/api/recover-seerr/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: recoveryPassword }),
+    });
+    assert.deepEqual(await acceptedRecoveryVerification.json(), { ok: true });
     await call('/api/setup-onboarding', {
       method: 'POST',
       headers: { ...setupHeaders, 'Content-Type': 'application/json' },
