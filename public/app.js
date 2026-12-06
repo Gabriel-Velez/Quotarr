@@ -123,10 +123,19 @@ function formatDate(value) {
     : date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
+const noticeTimers = new WeakMap();
+
 function showNotice(target, message, kind = "error") {
+  clearTimeout(noticeTimers.get(target));
   target.textContent = message;
   target.className = `notice ${kind}`;
   target.hidden = !message;
+  if (message && kind === "success") {
+    noticeTimers.set(target, setTimeout(() => {
+      target.hidden = true;
+      target.textContent = "";
+    }, 4000));
+  }
 }
 
 function buildNotificationProviders() {
