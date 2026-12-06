@@ -432,8 +432,10 @@ function showLogin(message = "") {
 
 async function updateSeerrRepairAvailability() {
   if (!state.recoveryPasswordConfigured) return;
+  const check = state.earlyRepairCheck || api("/api/seerr-repair-availability");
+  state.earlyRepairCheck = null;
   try {
-    const result = await api("/api/seerr-repair-availability");
+    const result = await check;
     if (byId("login-view").hidden || state.user) return;
     byId("seerr-recovery-panel").hidden = result.repairAvailable !== true;
   } catch (error) {
@@ -2351,26 +2353,6 @@ byId("cancel-seerr-recovery").addEventListener("click", () => {
   state.seerrRecoveryPassword = "";
   showNotice(byId("seerr-recovery-notice"), "");
 });
-byId("test-seerr-recovery").addEventListener("click", async () => {
-  const button = byId("test-seerr-recovery");
-  button.disabled = true;
-  showNotice(byId("seerr-recovery-notice"), "Testing connection…", "info");
-  try {
-    await api("/api/recover-seerr/test", {
-      method: "POST",
-      body: JSON.stringify({
-        password: state.seerrRecoveryPassword,
-        url: byId("recovery-seerr-url").value.trim(),
-        apiKey: byId("recovery-seerr-key").value.trim(),
-      }),
-    });
-    showNotice(byId("seerr-recovery-notice"), "Connection successful. Seerr accepted these details.", "success");
-  } catch (error) {
-    showNotice(byId("seerr-recovery-notice"), error.message);
-  } finally {
-    button.disabled = false;
-  }
-});
 byId("repair-seerr-button").addEventListener("click", async () => {
   const button = byId("repair-seerr-button");
   button.disabled = true;
@@ -2551,8 +2533,18 @@ byId("logout-button").addEventListener("click", async () => {
   }
 });
 
+document.querySelector(".brand").addEventListener("click", (event) => {
+  if (!state.user) return;
+  event.preventDefault();
+  closeMobileMenu();
+  document.querySelector('.tab[data-view="dashboard"]').click();
+});
+
 async function initialize() {
   try {
+    // Start the Seerr connection check immediately so the repair panel doesn't wait on the other requests.
+    state.earlyRepairCheck = api("/api/seerr-repair-availability");
+    state.earlyRepairCheck.catch(() => {});
     const setup = await api("/api/setup-status");
     state.recoveryPasswordConfigured = setup.recoveryPasswordConfigured === true;
     if (!setup.configured) {

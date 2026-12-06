@@ -509,10 +509,10 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
       body: JSON.stringify({ password: recoveryPassword, ...body }),
     });
     for (let attempt = 0; attempt < 12; attempt += 1) {
-      assert.equal((await recoveryCall('/api/recover-seerr/test', { url: '', apiKey: '' })).status, 200);
+      assert.equal((await recoveryCall('/api/recover-seerr', { url: '', apiKey: '' })).status, 200);
     }
-    assert.equal((await recoveryCall('/api/recover-seerr/test', { url: seerrUrl, apiKey: 'invalid-test-key' })).status, 400);
-    assert.equal((await recoveryCall('/api/recover-seerr/test', { url: seerrUrl, apiKey: '' })).status, 200);
+    assert.equal((await recoveryCall('/api/recover-seerr', { url: seerrUrl, apiKey: 'invalid-test-key' })).status, 400);
+    assert.equal((await recoveryCall('/api/recover-seerr', { url: seerrUrl, apiKey: '' })).status, 200);
     const blankRepair = await recoveryCall('/api/recover-seerr', { url: '', apiKey: '' });
     assert.equal(blankRepair.status, 200);
     assert.deepEqual(

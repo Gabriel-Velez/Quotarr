@@ -188,6 +188,7 @@ async function isSeerrRepairAvailable() {
       service.apiKey,
       definition.path,
       definition.isValidResponse,
+      5000,
     );
     return false;
   } catch (error) {
@@ -231,13 +232,6 @@ async function resolveRecoverySeerrCredentials(body) {
   const definition = INITIAL_SERVICE_DEFINITIONS.seerr;
   await validateInitialService('Seerr', url, apiKey, definition.path, definition.isValidResponse);
   return { url, apiKey };
-}
-
-async function testSeerrRecoveryConnection(request) {
-  const body = await readJson(request);
-  await authorizeRecoveryRequest(request, body);
-  await resolveRecoverySeerrCredentials(body);
-  return { ok: true };
 }
 
 function normalizeProviderInstances(id, savedValue) {
@@ -915,12 +909,12 @@ const INITIAL_SERVICE_DEFINITIONS = {
   },
 };
 
-async function validateInitialService(name, url, apiKey, apiPath, isValidResponse) {
+async function validateInitialService(name, url, apiKey, apiPath, isValidResponse, timeoutMs = 15000) {
   let response;
   try {
     response = await fetch(`${url}${apiPath}`, {
       headers: { 'X-Api-Key': apiKey, Accept: 'application/json' },
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     throw new HttpError(502, `Could not connect to ${name}. Check the URL and that it is reachable from this server.`);
@@ -2217,9 +2211,6 @@ const server = http.createServer(async (request, response) => {
     }
     if (request.method === 'POST' && url.pathname === '/api/recover-seerr') {
       return jsonResponse(response, 200, await repairSeerrConnection(request));
-    }
-    if (request.method === 'POST' && url.pathname === '/api/recover-seerr/test') {
-      return jsonResponse(response, 200, await testSeerrRecoveryConnection(request));
     }
     if (request.method === 'POST' && url.pathname === '/api/recover-seerr/verify') {
       return jsonResponse(response, 200, await verifySeerrRecoveryPassword(request));
