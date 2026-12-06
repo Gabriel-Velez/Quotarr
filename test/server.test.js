@@ -503,6 +503,28 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     });
     assert.equal(recoveredSeerr.status, 200);
     assert.deepEqual(await recoveredSeerr.json(), { ok: true });
+    const recoveryCall = (route, body) => call(route, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: recoveryPassword, ...body }),
+    });
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      assert.equal((await recoveryCall('/api/recover-seerr/test', { url: '', apiKey: '' })).status, 200);
+    }
+    assert.equal((await recoveryCall('/api/recover-seerr/test', { url: seerrUrl, apiKey: 'invalid-test-key' })).status, 400);
+    assert.equal((await recoveryCall('/api/recover-seerr/test', { url: seerrUrl, apiKey: '' })).status, 200);
+    const blankRepair = await recoveryCall('/api/recover-seerr', { url: '', apiKey: '' });
+    assert.equal(blankRepair.status, 200);
+    assert.deepEqual(
+      JSON.parse(await fs.readFile(path.join(dataDir, 'settings.json'), 'utf8')).services.seerr,
+      { url: seerrUrl, apiKey: 'test-seerr-key' },
+    );
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      assert.equal((await recoveryCall('/api/recover-seerr/verify', { password: 'wrong' })).status, 401);
+    }
+    assert.equal((await recoveryCall('/api/recover-seerr/verify', { password: 'wrong' })).status, 429);
+    assert.equal((await recoveryCall('/api/recover-seerr/verify', {})).status, 429);
+    appModule.clearLoginAttempts();
     const recoveredSettings = JSON.parse(await fs.readFile(path.join(dataDir, 'settings.json'), 'utf8'));
     assert.deepEqual(recoveredSettings.services, {
       seerr: { url: seerrUrl, apiKey: 'test-seerr-key' },

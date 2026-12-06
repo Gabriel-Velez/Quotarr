@@ -1623,6 +1623,12 @@ input::placeholder {
   margin-top: 12px;
   color: #ffb0aa;
 }
+.recovery-admin-content .notice.success {
+  color: #9ee6b8;
+}
+.recovery-admin-hint {
+  margin: 14px 0 0;
+}
 .login-footnote {
   margin: 15px 0 0;
   color: #77889b;

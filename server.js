@@ -196,15 +196,47 @@ async function isSeerrRepairAvailable() {
   }
 }
 
-async function verifySeerrRecoveryPassword(request) {
+// Only wrong passwords count toward the lockout; a correct password resets it.
+async function authorizeRecoveryRequest(request, body) {
   if (!isRecoveryPasswordConfigured()) {
     throw new HttpError(409, 'A Seerr recovery password has not been configured.');
   }
-  checkLoginRateLimit(request, 'recovery');
-  const body = await readJson(request);
+  const key = `recovery:${request.socket.remoteAddress || 'unknown'}`;
+  const now = Date.now();
+  const failures = (loginAttempts.get(key) || []).filter((timestamp) => now - timestamp < 15 * 60 * 1000);
+  if (failures.length >= 8) {
+    loginAttempts.set(key, failures);
+    throw new HttpError(429, 'Too many incorrect recovery passwords. Try again in 15 minutes.');
+  }
   if (!(await verifyRecoveryPassword(body?.password))) {
+    failures.push(now);
+    loginAttempts.set(key, failures);
     throw new HttpError(401, 'The recovery password is incorrect.');
   }
+  loginAttempts.delete(key);
+}
+
+async function verifySeerrRecoveryPassword(request) {
+  await authorizeRecoveryRequest(request, await readJson(request));
+  return { ok: true };
+}
+
+// Blank fields fall back to the saved Seerr connection.
+async function resolveRecoverySeerrCredentials(body) {
+  const url = validateUrl(String(body.url || '').trim(), 'Seerr') || settings.services.seerr.url;
+  const apiKey = String(body.apiKey || '').trim() || settings.services.seerr.apiKey;
+  if (!url || !apiKey || apiKey.length > 4096) {
+    throw new HttpError(400, 'Enter the Seerr URL and API key; no saved value is available for the blank field.');
+  }
+  const definition = INITIAL_SERVICE_DEFINITIONS.seerr;
+  await validateInitialService('Seerr', url, apiKey, definition.path, definition.isValidResponse);
+  return { url, apiKey };
+}
+
+async function testSeerrRecoveryConnection(request) {
+  const body = await readJson(request);
+  await authorizeRecoveryRequest(request, body);
+  await resolveRecoverySeerrCredentials(body);
   return { ok: true };
 }
 
@@ -934,22 +966,9 @@ async function testInitialServiceConnection(request) {
 }
 
 async function repairSeerrConnection(request) {
-  if (!isRecoveryPasswordConfigured()) {
-    throw new HttpError(409, 'A Seerr recovery password has not been configured.');
-  }
-  checkLoginRateLimit(request, 'recovery');
   const body = await readJson(request);
-  if (!(await verifyRecoveryPassword(body?.password))) {
-    throw new HttpError(401, 'The recovery password is incorrect.');
-  }
-
-  const url = validateUrl(String(body.url || '').trim(), 'Seerr');
-  const apiKey = String(body.apiKey || '').trim();
-  if (!url || !apiKey || apiKey.length > 4096) {
-    throw new Error('Enter the Seerr URL and API key to repair the connection.');
-  }
-  const definition = INITIAL_SERVICE_DEFINITIONS.seerr;
-  await validateInitialService('Seerr', url, apiKey, definition.path, definition.isValidResponse);
+  await authorizeRecoveryRequest(request, body);
+  const { url, apiKey } = await resolveRecoverySeerrCredentials(body);
 
   const nextSettings = {
     ...settings,
@@ -962,7 +981,7 @@ async function repairSeerrConnection(request) {
   settings = nextSettings;
   configureSeerrRequestPolling();
   sessions.clear();
-  loginAttempts.delete(request.socket.remoteAddress || 'unknown');
+  loginAttempts.delete(`login:${request.socket.remoteAddress || 'unknown'}`);
   return { ok: true };
 }
 
@@ -2199,6 +2218,9 @@ const server = http.createServer(async (request, response) => {
     if (request.method === 'POST' && url.pathname === '/api/recover-seerr') {
       return jsonResponse(response, 200, await repairSeerrConnection(request));
     }
+    if (request.method === 'POST' && url.pathname === '/api/recover-seerr/test') {
+      return jsonResponse(response, 200, await testSeerrRecoveryConnection(request));
+    }
     if (request.method === 'POST' && url.pathname === '/api/recover-seerr/verify') {
       return jsonResponse(response, 200, await verifySeerrRecoveryPassword(request));
     }
@@ -2356,6 +2378,7 @@ module.exports = {
   checkForNewSeerrRequests,
   checkStorageCapPolicies,
   checkStorageNotifications,
+  clearLoginAttempts: () => loginAttempts.clear(),
   loadSettings,
   server,
 };

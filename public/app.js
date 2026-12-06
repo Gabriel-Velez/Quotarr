@@ -2351,10 +2351,30 @@ byId("cancel-seerr-recovery").addEventListener("click", () => {
   state.seerrRecoveryPassword = "";
   showNotice(byId("seerr-recovery-notice"), "");
 });
+byId("test-seerr-recovery").addEventListener("click", async () => {
+  const button = byId("test-seerr-recovery");
+  button.disabled = true;
+  showNotice(byId("seerr-recovery-notice"), "Testing connection…", "info");
+  try {
+    await api("/api/recover-seerr/test", {
+      method: "POST",
+      body: JSON.stringify({
+        password: state.seerrRecoveryPassword,
+        url: byId("recovery-seerr-url").value.trim(),
+        apiKey: byId("recovery-seerr-key").value.trim(),
+      }),
+    });
+    showNotice(byId("seerr-recovery-notice"), "Connection successful. Seerr accepted these details.", "success");
+  } catch (error) {
+    showNotice(byId("seerr-recovery-notice"), error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
 byId("repair-seerr-button").addEventListener("click", async () => {
   const button = byId("repair-seerr-button");
   button.disabled = true;
-  showNotice(byId("seerr-recovery-notice"), "");
+  showNotice(byId("seerr-recovery-notice"), "Testing and saving…", "info");
   try {
     await api("/api/recover-seerr", {
       method: "POST",
@@ -2370,7 +2390,10 @@ byId("repair-seerr-button").addEventListener("click", async () => {
     byId("seerr-recovery-password-step").hidden = true;
     byId("seerr-recovery-settings-step").hidden = true;
     state.seerrRecoveryPassword = "";
-    showNotice(byId("login-notice"), "Seerr connection updated. You can now sign in.");
+    byId("recovery-seerr-url").value = "";
+    byId("recovery-seerr-key").value = "";
+    showNotice(byId("seerr-recovery-notice"), "");
+    showNotice(byId("login-notice"), "Seerr connection updated. You can now sign in.", "success");
   } catch (error) {
     showNotice(byId("seerr-recovery-notice"), error.message);
   } finally {

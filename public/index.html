@@ -202,14 +202,16 @@
                 <button id="verify-seerr-recovery" class="button button-secondary button-wide" type="button">
                   Verify password
                 </button>
-                <div id="seerr-recovery-notice" class="notice" role="status" hidden></div>
               </div>
               <div id="seerr-recovery-settings-step" hidden>
+                <p class="recovery-admin-hint">
+                  Leave a field blank to keep its current saved value.
+                </p>
                 <label for="recovery-seerr-url">New Seerr URL</label>
                 <input
                   id="recovery-seerr-url"
                   type="url"
-                  placeholder="http://localhost:5055"
+                  placeholder="Keep current URL"
                   autocomplete="url"
                   maxlength="2048"
                 />
@@ -217,9 +219,13 @@
                 <input
                   id="recovery-seerr-key"
                   type="password"
+                  placeholder="Keep current API key"
                   autocomplete="new-password"
                   maxlength="4096"
                 />
+                <button id="test-seerr-recovery" class="button button-secondary button-wide" type="button">
+                  Test connection
+                </button>
                 <button id="repair-seerr-button" class="button button-primary button-wide" type="button">
                   Test and update Seerr
                 </button>
@@ -227,6 +233,7 @@
                   Cancel
                 </button>
               </div>
+              <div id="seerr-recovery-notice" class="notice" role="status" hidden></div>
             </div>
           </details>
         </section>
