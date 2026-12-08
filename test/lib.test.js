@@ -157,3 +157,38 @@ test('request history includes dates and keeps requests that are not in the libr
     },
   ]);
 });
+
+test('import dates fill missing request dates without replacing Seerr dates', () => {
+  const result = buildInventory({
+    users: [{ id: 7, username: 'Alex' }],
+    requests: [
+      { id: 1, type: 'movie', createdAt: '2024-01-02T00:00:00Z', media: { tmdbId: 1 } },
+      { id: 2, type: 'movie', media: { tmdbId: 2 }, requestedBy: { id: 7 } },
+      { id: 3, type: 'tv', createdAt: 'invalid', media: { tvdbId: 3 }, requestedBy: { id: 7 } },
+      { id: 4, type: 'tv', media: { tvdbId: 5 }, requestedBy: { id: 7 } },
+    ],
+    movies: [
+      { id: 1, tmdbId: 1, dateImported: '2024-02-01T00:00:00Z' },
+      { id: 2, tmdbId: 2, dateImported: '2024-02-02T00:00:00Z' },
+    ],
+    series: [
+      { id: 3, tvdbId: 3, dateImported: '2024-02-03T00:00:00Z' },
+      { id: 4, tvdbId: 4, dateImported: '2024-02-04T00:00:00Z' },
+    ],
+    assignments: {},
+    defaultCategory: 'Unrequested',
+  });
+  assert.deepEqual(result.requests.map(({ dateRequested, dateSource }) => [dateRequested, dateSource]), [
+    ['2024-01-02T00:00:00Z', 'requested'],
+    ['2024-02-02T00:00:00Z', 'imported'],
+    ['2024-02-03T00:00:00Z', 'imported'],
+    ['', ''],
+    ['2024-02-04T00:00:00Z', 'imported'],
+  ]);
+  assert.deepEqual(result.items.map(({ dateRequested, dateSource }) => [dateRequested, dateSource]), [
+    ['2024-01-02T00:00:00Z', 'requested'],
+    ['2024-02-02T00:00:00Z', 'imported'],
+    ['2024-02-03T00:00:00Z', 'imported'],
+    ['2024-02-04T00:00:00Z', 'imported'],
+  ]);
+});

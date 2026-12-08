@@ -796,6 +796,7 @@ function makeProfileCard(profile, data) {
           size: item.size,
           poster: item.poster,
           dateRequested: item.dateRequested,
+          dateSource: item.dateSource,
           dateReleased: item.dateReleased,
           inLibrary: true,
         }))
@@ -1814,7 +1815,7 @@ function showHoverCard(item, pointerEvent) {
   type.textContent = item.type;
   const facts = document.createElement("dl");
   [
-    ["Requested", formatDate(item.dateRequested)],
+    [item.dateSource === "imported" ? "Imported" : "Requested", formatDate(item.dateRequested)],
     ["Size", item.inLibrary === false ? "Not downloaded" : formatBytes(item.size)],
     ["Released", formatDate(item.dateReleased)],
   ].forEach(([label, value]) => {

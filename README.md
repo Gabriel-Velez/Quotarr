@@ -2,6 +2,8 @@
 
 Quotarr is a self-hosted web dashboard that tracks per-user disk usage on your Seerr server by combining live request history from Seerr with actual file sizes from Radarr and Sonarr.
 
+When a Seerr request date is unavailable, Quotarr uses the earliest import recorded in Radarr or Sonarr history. If the original history has been removed or is unavailable, the original import date cannot be recovered.
+
 ## Preview
 
 <p><img src="docs/screenshots/preview.png" alt="Quotarr overview with an expanded request history" width="1500"></p>

@@ -1261,7 +1261,7 @@ async function getCurrentInventory() {
   if (!Array.isArray(movies) || !Array.isArray(series)) {
     throw new Error('One of the services returned data in an unexpected format.');
   }
-  const inventory = buildInventory({
+  const inventoryOptions = {
     movies,
     series,
     requests,
@@ -1269,7 +1269,26 @@ async function getCurrentInventory() {
     assignments: settings.assignments,
     reassignments: settings.reassignments,
     defaultCategory: settings.defaultCategory,
-  });
+  };
+  let inventory = buildInventory(inventoryOptions);
+  const itemsByKey = new Map(inventory.items.map((item) => [item.key, item]));
+  const mediaNeedingDates = [
+    ...movies.filter((movie) => movie.id != null && !itemsByKey.get(arrMediaKey('movie', movie))?.dateRequested)
+      .map((movie) => ({ media: movie, service: 'radarr', resource: 'movie', importTypes: [3, 7, 'downloadFolderImported', 'movieFolderImported'] })),
+    ...series.filter((show) => show.id != null && !itemsByKey.get(arrMediaKey('show', show))?.dateRequested)
+      .map((show) => ({ media: show, service: 'sonarr', resource: 'series', importTypes: [2, 3, 'seriesFolderImported', 'downloadFolderImported'] })),
+  ];
+  for (let offset = 0; offset < mediaNeedingDates.length; offset += 8) {
+    await Promise.all(mediaNeedingDates.slice(offset, offset + 8).map(async ({ media, service, resource, importTypes }) => {
+      const history = await serviceJson(service, `/api/v3/history/${resource}?${resource}Id=${encodeURIComponent(media.id)}`);
+      if (!Array.isArray(history)) throw new Error(`${service} returned history in an unexpected format.`);
+      const dates = history.filter((event) => importTypes.includes(event.eventType)).map((event) => event.date)
+        .filter((date) => typeof date === 'string' && date.trim() && Number.isFinite(Date.parse(date)));
+      dates.sort((a, b) => Date.parse(a) - Date.parse(b));
+      media.dateImported = dates[0] || '';
+    }));
+  }
+  if (mediaNeedingDates.length) inventory = buildInventory(inventoryOptions);
   const profileNames = { ...(settings.profileNames || {}) };
   let namesChanged = false;
   inventory.profiles.filter((profile) => profile.id !== 'default').forEach((profile) => {

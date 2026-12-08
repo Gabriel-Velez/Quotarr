@@ -119,6 +119,8 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     { id: 5, tmdbId: 99, title: 'Test Movie', sizeOnDisk: 4096, releaseDate: '2023-12-01' },
   ];
   const sonarrSeries = [];
+  const arrHistory = new Map();
+  const arrHistoryLookups = [];
   const radarrDeletes = [];
   const sonarrDeletes = [];
   const notificationDeliveries = [];
@@ -194,6 +196,12 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
         return respond(response, 401, { error: 'invalid api key' });
       }
       return respond(response, 200, { version: 'test' });
+    }
+    if (url.pathname === '/api/v3/history/movie' || url.pathname === '/api/v3/history/series') {
+      const resource = url.pathname.endsWith('/movie') ? 'movie' : 'series';
+      const key = `${resource}:${Number(url.searchParams.get(`${resource}Id`))}`;
+      arrHistoryLookups.push(key);
+      return respond(response, 200, arrHistory.get(key) || []);
     }
     if (request.method === 'DELETE') {
       const id = Number(url.pathname.split('/').pop());
@@ -929,6 +937,41 @@ test('Jellyfin sessions grant overview access and enforce Seerr admin permission
     assert.equal(dashboard.requests[0].size, 4096);
     assert.equal(dashboard.requests[0].dateRequested, '2024-01-02T00:00:00.000Z');
     assert.deepEqual(dashboard.profiles.map(({ id }) => id), ['2', '1', 'default']);
+
+    radarrMovies.push(
+      { id: 50, tmdbId: 500, title: 'Imported Movie', movieFile: { dateAdded: '2024-04-02T00:00:00Z' } },
+      { id: 53, tmdbId: 503, title: 'No History', movieFile: { dateAdded: '2024-04-02T00:00:00Z' } },
+    );
+    sonarrSeries.push(
+      { id: 51, tvdbId: 501, title: 'Imported Show' },
+      { id: 52, tvdbId: 502, title: 'Requested Show' },
+    );
+    arrHistory.set('movie:50', [
+      { eventType: 'downloadFolderImported', date: '2024-04-02T00:00:00Z' },
+      { eventType: 'grabbed', date: '2020-01-01T00:00:00Z' },
+      { eventType: 'downloadFolderImported', date: '2023-02-01T00:00:00Z' },
+    ]);
+    arrHistory.set('series:51', [
+      { eventType: 'downloadFolderImported', date: '2024-05-04T00:00:00Z' },
+      { eventType: 'downloadFolderImported', date: 'invalid' },
+      { eventType: 2, date: '2024-03-04T00:00:00Z' },
+    ]);
+    seerrRequests.push({
+      id: 52, type: 'tv', createdAt: '2024-01-01T00:00:00Z',
+      media: { tvdbId: 502 }, requestedBy: { id: 1 },
+    });
+    arrHistoryLookups.length = 0;
+    const datedDashboard = await (await call('/api/dashboard', { headers: adminHeaders })).json();
+    const datedItems = new Map(datedDashboard.items.map((item) => [item.key, item]));
+    assert.equal(datedItems.get('movie:500').dateRequested, '2023-02-01T00:00:00Z');
+    assert.equal(datedItems.get('show:501').dateRequested, '2024-03-04T00:00:00Z');
+    assert.equal(datedItems.get('show:501').dateSource, 'imported');
+    assert.equal(datedItems.get('show:502').dateRequested, '2024-01-01T00:00:00Z');
+    assert.equal(datedItems.get('movie:503').dateRequested, '');
+    assert.deepEqual(arrHistoryLookups.sort(), ['movie:50', 'movie:53', 'series:51']);
+    radarrMovies.splice(-2);
+    sonarrSeries.splice(-2);
+    seerrRequests.pop();
 
     const crossOrigin = await call('/api/assign', {
       method: 'POST',

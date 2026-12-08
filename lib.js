@@ -14,6 +14,10 @@ function mediaSize(value) {
   return Number.isFinite(size) && size > 0 ? size : 0;
 }
 
+function validDate(value) {
+  return typeof value === 'string' && value.trim() && Number.isFinite(Date.parse(value)) ? value : '';
+}
+
 function posterUrl(mediaPoster, serviceImages) {
   if (typeof mediaPoster === 'string' && mediaPoster.startsWith('/')) {
     return `https://image.tmdb.org/t/p/w342${mediaPoster}`;
@@ -48,14 +52,17 @@ function buildInventory({ movies, series, requests, users, assignments, reassign
     return profileId && profileIds.has(profileId) ? profileId : null;
   };
   const requestByMedia = new Map();
+  const requestDateByMedia = new Map();
   for (const request of requests) {
     const key = requestKey(request.type, request.media);
     const requesterId = request.requestedBy?.id;
+    if (key && !requestDateByMedia.has(key)) {
+      requestDateByMedia.set(key, validDate(request.createdAt));
+    }
     if (key && requesterId != null && !requestByMedia.has(key)) {
       requestByMedia.set(key, {
         profileId: String(requesterId),
         posterPath: request.media.posterPath,
-        createdAt: request.createdAt || '',
         releaseDate: request.media.releaseDate || request.media.firstAirDate || '',
       });
     }
@@ -69,6 +76,7 @@ function buildInventory({ movies, series, requests, users, assignments, reassign
       size: mediaSize(movie.sizeOnDisk),
       poster: posterUrl(null, movie.images),
       path: movie.path || '',
+      dateImported: validDate(movie.dateImported),
       dateReleased: movie.releaseDate || '',
       matchKey: movie.tmdbId != null ? `movie:${movie.tmdbId}` : null,
     })),
@@ -79,11 +87,13 @@ function buildInventory({ movies, series, requests, users, assignments, reassign
       size: mediaSize(show.statistics?.sizeOnDisk),
       poster: posterUrl(null, show.images),
       path: show.path || '',
+      dateImported: validDate(show.dateImported),
       dateReleased: show.firstAired || '',
       matchKey: show.tvdbId != null ? `show:${show.tvdbId}` : null,
     })),
   ].map((item) => {
     const request = requestByMedia.get(item.matchKey);
+    const requestDate = requestDateByMedia.get(item.matchKey);
     const inferredProfile = request?.profileId;
     const savedProfile = assignedProfile(item.key);
     const profileId = savedProfile
@@ -97,7 +107,8 @@ function buildInventory({ movies, series, requests, users, assignments, reassign
       poster: posterUrl(request?.posterPath, servicePoster),
       profileId,
       requesterProfileId: inferredProfile || null,
-      dateRequested: request?.createdAt || '',
+      dateRequested: requestDate || item.dateImported,
+      dateSource: requestDate ? 'requested' : item.dateImported ? 'imported' : '',
       dateReleased: item.dateReleased || request?.releaseDate || '',
       inLibrary: true,
     };
@@ -119,6 +130,7 @@ function buildInventory({ movies, series, requests, users, assignments, reassign
     const dedupeKey = key ? `media:${key}` : `request:${requestId}`;
     if (seenRequests.has(dedupeKey)) return;
     seenRequests.add(dedupeKey);
+    const requestDate = validDate(request.createdAt);
     requestEntries.push({
       id: requestId,
       profileId,
@@ -127,7 +139,8 @@ function buildInventory({ movies, series, requests, users, assignments, reassign
       type: request.type === 'movie' ? 'Movie' : 'Show',
       size: item?.size || 0,
       poster: item?.poster || posterUrl(request.media?.posterPath),
-      dateRequested: request.createdAt || '',
+      dateRequested: requestDate || item?.dateImported || '',
+      dateSource: requestDate ? 'requested' : item?.dateImported ? 'imported' : '',
       dateReleased: item?.dateReleased || request.media?.releaseDate || request.media?.firstAirDate || '',
       inLibrary: Boolean(item),
     });
@@ -144,7 +157,8 @@ function buildInventory({ movies, series, requests, users, assignments, reassign
       type: item.type,
       size: item.size,
       poster: item.poster,
-      dateRequested: '',
+      dateRequested: item.dateRequested,
+      dateSource: item.dateSource,
       dateReleased: item.dateReleased,
       inLibrary: true,
       manuallyAssigned: true,
